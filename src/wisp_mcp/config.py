@@ -7,12 +7,13 @@ from pathlib import Path
 from urllib.parse import urlparse
 
 from dotenv import load_dotenv
+from mcp.server.mcpserver.exceptions import ToolError
 
 _ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
 
 
-class WispError(RuntimeError):
-    pass
+class WispError(ToolError):
+    """An expected failure. The MCP SDK only shows the AI the message of a ToolError."""
 
 
 def default_config_path() -> Path:
@@ -90,11 +91,7 @@ class Settings:
     allow_unauthenticated_remote: bool
 
 
-def load_settings() -> Settings:
-    _load_env_files()
-    panel_url = os.getenv("WISP_PANEL_URL", "").strip().rstrip("/")
-    if not panel_url:
-        raise WispError("WISP_PANEL_URL is not configured")
+def validate_panel_url(panel_url: str) -> str:
     parsed = urlparse(panel_url)
     if (
         parsed.scheme != "https"
@@ -108,6 +105,18 @@ def load_settings() -> Settings:
         raise WispError(
             "WISP_PANEL_URL must be an HTTPS origin without credentials, path, query, or fragment"
         )
+    return panel_url
+
+
+def load_settings() -> Settings:
+    _load_env_files()
+    panel_url = os.getenv("WISP_PANEL_URL", "").strip().rstrip("/")
+    if not panel_url:
+        config_file = os.getenv("WISP_CONFIG_FILE", "").strip()
+        if config_file and not os.access(Path(config_file).expanduser(), os.R_OK):
+            raise WispError(f"WISP_CONFIG_FILE cannot be read by this user: {config_file}")
+        raise WispError("WISP_PANEL_URL is not configured")
+    validate_panel_url(panel_url)
 
     mcp_host = os.getenv("WISP_MCP_HOST", "127.0.0.1").strip() or "127.0.0.1"
     mcp_auth_token = os.getenv("WISP_MCP_AUTH_TOKEN", "").strip()

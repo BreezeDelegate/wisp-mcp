@@ -101,7 +101,10 @@ def _server_path(server_id: str, suffix: str = "") -> str:
 
 def _require(enabled: bool, variable: str) -> None:
     if not enabled:
-        raise WispError(f"Capability disabled. Set {variable}=true on the MCP host to enable it.")
+        raise WispError(
+            f"Capability disabled. Set {variable}=true on the MCP host to enable it, "
+            "or turn on the matching switch in the extension settings of your AI app."
+        )
 
 
 def _include_params(value: str, allowed: set[str]) -> dict[str, str] | None:
@@ -680,8 +683,11 @@ async def delete_file(path: PathArg, server_id: ServerIdArg = None) -> Any:
     _require(settings.allow_file_writes, "WISP_ALLOW_FILE_WRITES")
     _require(settings.allow_destructive, "WISP_ALLOW_DESTRUCTIVE")
     sid = _server_id(settings, server_id)
+    clean_path = safe_path(path)
+    if not clean_path.strip("/ "):
+        raise WispError("Refusing to delete the root of the server filesystem")
     return await WispClient(settings).request(
-        "DELETE", _server_path(sid, "/files/delete"), json={"path": safe_path(path)}
+        "DELETE", _server_path(sid, "/files/delete"), json={"path": clean_path}
     )
 
 
@@ -702,7 +708,7 @@ async def send_console_command(
     settings = _settings()
     _require(settings.allow_commands, "WISP_ALLOW_COMMANDS")
     command = command.strip()
-    if not command or len(command) > 4096 or "\x00" in command or "\r" in command:
+    if not command or len(command) > 4096 or any(ch in command for ch in "\x00\r\n"):
         raise WispError("Invalid console command")
     sid = _server_id(settings, server_id)
     return await WispClient(settings).request(
@@ -813,7 +819,9 @@ async def backup_download(backup_id: BackupIdArg, server_id: ServerIdArg = None)
     settings = _settings()
     sid = _server_id(settings, server_id)
     bid = validate_object_id(backup_id, "backup ID")
-    return await WispClient(settings).request("GET", _server_path(sid, f"/backups/{bid}/download"))
+    return await WispClient(settings).request(
+        "GET", _server_path(sid, f"/backups/{bid}/download"), allow_redirect=True
+    )
 
 
 @mcp.tool(annotations=_READ_ONLY)

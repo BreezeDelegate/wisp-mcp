@@ -30,9 +30,9 @@ def test_tool_annotation_profiles() -> None:
 
 
 def test_server_id_uses_default(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("WISP_SERVER_ID", "e8a83c9b")
+    monkeypatch.setenv("WISP_SERVER_ID", "abc12345")
     settings = load_settings()
-    assert _server_id(settings, None) == "e8a83c9b"
+    assert _server_id(settings, None) == "abc12345"
 
 
 def test_missing_default_server_id(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -100,7 +100,7 @@ async def test_list_servers_forwards_request(monkeypatch: pytest.MonkeyPatch) ->
 @pytest.mark.asyncio
 async def test_server_status_uses_default_server(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("WISP_API_TOKEN", "test-token")
-    monkeypatch.setenv("WISP_SERVER_ID", "e8a83c9b")
+    monkeypatch.setenv("WISP_SERVER_ID", "abc12345")
     paths: list[str] = []
 
     async def fake_request(self: Any, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
@@ -109,7 +109,7 @@ async def test_server_status_uses_default_server(monkeypatch: pytest.MonkeyPatch
 
     monkeypatch.setattr(WispClient, "request", fake_request)
     assert await server_status() == {"status": 1}
-    assert paths == ["/api/client/servers/e8a83c9b/resources"]
+    assert paths == ["/api/client/servers/abc12345/resources"]
 
 
 @pytest.mark.asyncio
@@ -121,7 +121,7 @@ async def test_read_file_rejects_invalid_limit() -> None:
 @pytest.mark.asyncio
 async def test_read_log_tail_returns_requested_lines(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("WISP_API_TOKEN", "test-token")
-    monkeypatch.setenv("WISP_SERVER_ID", "e8a83c9b")
+    monkeypatch.setenv("WISP_SERVER_ID", "abc12345")
 
     async def fake_request(self: Any, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
         return {"content": "one\ntwo\nthree\nfour"}
@@ -134,7 +134,7 @@ async def test_read_log_tail_returns_requested_lines(monkeypatch: pytest.MonkeyP
 @pytest.mark.asyncio
 async def test_read_log_tail_rejects_non_text(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("WISP_API_TOKEN", "test-token")
-    monkeypatch.setenv("WISP_SERVER_ID", "e8a83c9b")
+    monkeypatch.setenv("WISP_SERVER_ID", "abc12345")
 
     async def fake_request(self: Any, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
         return {"content": 123}
@@ -146,7 +146,7 @@ async def test_read_log_tail_rejects_non_text(monkeypatch: pytest.MonkeyPatch) -
 
 @pytest.mark.asyncio
 async def test_write_file_requires_permission(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("WISP_SERVER_ID", "e8a83c9b")
+    monkeypatch.setenv("WISP_SERVER_ID", "abc12345")
     monkeypatch.delenv("WISP_ALLOW_FILE_WRITES", raising=False)
     with pytest.raises(WispError, match="ALLOW_FILE_WRITES"):
         await write_file("/test.txt", "hello")
@@ -154,7 +154,7 @@ async def test_write_file_requires_permission(monkeypatch: pytest.MonkeyPatch) -
 
 @pytest.mark.asyncio
 async def test_write_file_enforces_size_limit(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("WISP_SERVER_ID", "e8a83c9b")
+    monkeypatch.setenv("WISP_SERVER_ID", "abc12345")
     monkeypatch.setenv("WISP_ALLOW_FILE_WRITES", "true")
     monkeypatch.setenv("WISP_MAX_WRITE_BYTES", "1024")
     with pytest.raises(WispError, match="byte limit"):
@@ -163,23 +163,24 @@ async def test_write_file_enforces_size_limit(monkeypatch: pytest.MonkeyPatch) -
 
 @pytest.mark.asyncio
 async def test_console_command_requires_permission(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("WISP_SERVER_ID", "e8a83c9b")
+    monkeypatch.setenv("WISP_SERVER_ID", "abc12345")
     monkeypatch.delenv("WISP_ALLOW_COMMANDS", raising=False)
     with pytest.raises(WispError, match="ALLOW_COMMANDS"):
         await send_console_command("status")
 
 
 @pytest.mark.asyncio
-async def test_console_command_rejects_invalid_input(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("WISP_SERVER_ID", "e8a83c9b")
+@pytest.mark.parametrize("command", ["\x00", "say hi\nquit", "say hi\rquit"])
+async def test_console_command_rejects_invalid_input(monkeypatch: pytest.MonkeyPatch, command: str) -> None:
+    monkeypatch.setenv("WISP_SERVER_ID", "abc12345")
     monkeypatch.setenv("WISP_ALLOW_COMMANDS", "true")
     with pytest.raises(WispError, match="Invalid console command"):
-        await send_console_command("\x00")
+        await send_console_command(command)
 
 
 @pytest.mark.asyncio
 async def test_force_kill_requires_destructive_permission(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("WISP_SERVER_ID", "e8a83c9b")
+    monkeypatch.setenv("WISP_SERVER_ID", "abc12345")
     monkeypatch.setenv("WISP_ALLOW_POWER", "true")
     monkeypatch.delenv("WISP_ALLOW_DESTRUCTIVE", raising=False)
     with pytest.raises(WispError, match="ALLOW_DESTRUCTIVE"):
@@ -188,7 +189,7 @@ async def test_force_kill_requires_destructive_permission(monkeypatch: pytest.Mo
 
 @pytest.mark.asyncio
 async def test_backup_name_validation(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("WISP_SERVER_ID", "e8a83c9b")
+    monkeypatch.setenv("WISP_SERVER_ID", "abc12345")
     monkeypatch.setenv("WISP_ALLOW_BACKUPS", "true")
     with pytest.raises(WispError, match="Invalid backup name"):
         await create_backup("   ")
@@ -291,6 +292,7 @@ async def test_backup_helpers(monkeypatch: pytest.MonkeyPatch) -> None:
     calls: list[tuple[str, str]] = []
 
     async def fake_request(self: Any, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
+        assert kwargs.get("allow_redirect", False) is path.endswith("/download")
         calls.append((method, path))
         return {"ok": True}
 
@@ -527,3 +529,35 @@ async def test_list_backups_forwards_pagination(monkeypatch: pytest.MonkeyPatch)
     monkeypatch.setattr(WispClient, "request", fake_request)
     await list_backups(page=3, per_page=5)
     assert calls == [{"page": 3, "per_page": 5}]
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("path", ["/", "//", "/ "])
+async def test_delete_file_refuses_the_server_root(monkeypatch: pytest.MonkeyPatch, path: str) -> None:
+    from wisp_mcp.server import delete_file
+
+    monkeypatch.setenv("WISP_API_TOKEN", "test-token")
+    monkeypatch.setenv("WISP_SERVER_ID", "abc12345")
+    monkeypatch.setenv("WISP_ALLOW_FILE_WRITES", "true")
+    monkeypatch.setenv("WISP_ALLOW_DESTRUCTIVE", "true")
+    calls: list[str] = []
+
+    async def fake_request(self: Any, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
+        calls.append(method)
+        return {"ok": True}
+
+    monkeypatch.setattr(WispClient, "request", fake_request)
+    with pytest.raises(WispError, match="root"):
+        await delete_file(path)
+    assert calls == []
+
+
+@pytest.mark.asyncio
+async def test_the_ai_sees_why_a_tool_refused(monkeypatch: pytest.MonkeyPatch) -> None:
+    from mcp.server.mcpserver.exceptions import ToolError
+
+    from wisp_mcp.server import mcp
+
+    monkeypatch.setenv("WISP_SERVER_ID", "abc12345")
+    with pytest.raises(ToolError, match="WISP_ALLOW_FILE_WRITES=true"):
+        await mcp.call_tool("write_file", {"path": "/a.txt", "content": "b"})

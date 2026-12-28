@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import sys
 from pathlib import Path
 from typing import Any
@@ -44,7 +45,8 @@ def test_init_config_writes_private_file(monkeypatch: pytest.MonkeyPatch, tmp_pa
     text = target.read_text()
     assert "WISP_PANEL_URL=https://panel.example.test" in text
     assert "WISP_API_TOKEN=secret-token" in text
-    assert target.stat().st_mode & 0o777 == 0o600
+    if os.name == "posix":
+        assert target.stat().st_mode & 0o777 == 0o600
 
 
 def test_main_defaults_to_stdio(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -70,3 +72,37 @@ def test_main_doctor_failure(monkeypatch: pytest.MonkeyPatch, capsys: pytest.Cap
         cli.main()
     assert exc_info.value.code == 1
     assert "safe failure" in capsys.readouterr().err
+
+
+def test_init_config_rejects_bad_panel_url_before_writing(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    answers = iter(["panel.example.test/server/abc12345", ""])
+    monkeypatch.setattr("builtins.input", lambda _prompt: next(answers))
+    monkeypatch.setattr(cli.getpass, "getpass", lambda _prompt: "secret-token")
+    target = tmp_path / "config.env"
+    with pytest.raises(WispError, match="HTTPS origin"):
+        cli.init_config(target)
+    assert not target.exists()
+
+
+@pytest.mark.skipif(os.name != "posix", reason="POSIX file modes")
+def test_config_file_is_private_before_the_token_is_written(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(Path, "chmod", lambda self, mode: None)
+    target = tmp_path / "config.env"
+    cli._write_config(target, {"WISP_API_TOKEN": "secret-token"})
+    assert target.stat().st_mode & 0o077 == 0
+
+
+@pytest.mark.asyncio
+async def test_doctor_rejects_a_page_that_is_not_the_api(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("WISP_API_TOKEN", "test-token")
+
+    async def fake_request(self: Any, method: str, path: str, **kwargs: Any) -> dict[str, Any]:
+        return {"text": "<!doctype html>"}
+
+    monkeypatch.setattr(cli.WispClient, "request", fake_request)
+    with pytest.raises(WispError, match=r"servers\.data"):
+        await cli.doctor()
