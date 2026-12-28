@@ -1,4 +1,4 @@
-# Wisp MCP
+<img src="docs/assets/banner.en.webp" alt="Wisp MCP" width="100%">
 
 Talk to your game server from Claude. You ask "why did the server crash last night?", it opens the logs and tells you what it found.
 

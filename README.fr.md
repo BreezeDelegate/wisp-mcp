@@ -1,4 +1,4 @@
-# Wisp MCP
+<img src="docs/assets/banner.fr.webp" alt="Wisp MCP" width="100%">
 
 Parle à ton serveur de jeu depuis Claude. Tu demandes « pourquoi le serveur a planté cette nuit ? », il ouvre les logs et te dit ce qu'il a trouvé.
 
