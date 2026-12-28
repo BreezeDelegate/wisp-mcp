@@ -155,6 +155,13 @@ async def test_search_excerpt_of_a_long_line_shows_the_match(panel: Panel) -> No
     assert len(match["excerpt"]) < 4_100
 
 
+async def test_search_drops_context_before_cutting_the_line(panel: Panel) -> None:
+    panel(file_with("\n".join(["x" * 3_000, "short", "hostname foo", "short", "x" * 3_000])))
+    match = (await server.find_in_file("/a", "hostname", context_lines=2))["matches"][0]
+    assert match["excerpt"] == "2: short\n3: hostname foo\n4: short"
+    assert match["excerpt_truncated"] is True
+
+
 @pytest.mark.parametrize("query", ["a\nb", "a\n", "\n"])
 async def test_search_refuses_several_lines(panel: Panel, query: str) -> None:
     panel(file_with("a\nb"))
@@ -240,6 +247,7 @@ async def test_database_list_hides_passwords(panel: Panel) -> None:
         "https://panel.example.test:abc",
         "https://pa\tnel.example.test",
         "https://:443",
+        "https://-é.com",
         "https://panel.example.test/server/abc",
         "https://user:pw@panel.example.test",
         "panel.example.test",

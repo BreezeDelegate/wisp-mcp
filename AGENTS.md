@@ -1,16 +1,13 @@
-# Agent instructions - wisp-mcp
+# Agent instructions
 
-<!-- CANONICAL_VPS_CONTEXT:START -->
-## Canonical VPS context — mandatory
+Wisp MCP is a public Python MCP server for the WISP panel client API. Read [CONTRIBUTING.md](CONTRIBUTING.md) before changing it, and run the checks listed there.
 
-Before any development, deployment, Git/GitHub write, migration, DNS/network change or operational action in this repository, read and follow **both** canonical references:
+- Never test against a real panel or game server without the owner's explicit agreement. Use the fake panel in `tests/smoke`, or a mocked HTTP transport as in `tests/test_panel_answers.py`.
+- Reproduce a bug with a test before fixing it.
+- Every tool that changes something stays behind its `WISP_ALLOW_*` switch, off by default. Deletions and restores also need `WISP_ALLOW_DESTRUCTIVE`.
+- Never print, log or commit an API key, a password or a private address.
+- Tool descriptions are read by the AI that uses the tool: keep them exact, including what can go wrong.
+- Keep `README.md` and `README.fr.md` in step, short, and readable by someone who never opens a terminal.
+- A `v*` tag publishes a release and an entry in the public MCP registry. Only the owner decides that.
 
-- `https://github.com/BreezeDelegate/workspace-reference` — global working rules, Git/GitHub authorship, security and cross-project conventions. Local canonical clone: `/opt/repos/workspace-reference`.
-- `https://github.com/BreezeDelegate/vps-infrastructure` — source of truth for this VPS: architecture, services, paths, ports, reverse proxy/DNS, deployment and safety constraints. Local canonical clone: `/opt/repos/vps-infrastructure`.
-
-Inspect the real VPS state before changing it. If repository-local documentation conflicts with either canonical reference or with the live state, stop, reconcile the mismatch, and update the documentation instead of guessing. Keep the project handoff/status documentation current before ending substantial work.
-<!-- CANONICAL_VPS_CONTEXT:END -->
-
-## BreezeDelegate ChatGPT gate
-
-For BreezeDelegate-operated ChatGPT sessions, apply `breeze-workspace` before using Wisp MCP or changing this repository. Then load `workspace-reference`, the active project rules, and `vps-infrastructure` when personal VPS state is involved. If routing says Pro, stop and use `breeze-pro-workspace` with MCP `VPS Pro` instead.
+If you work in the owner's own environment, load its private workspace rules first. They don't belong in this repository.

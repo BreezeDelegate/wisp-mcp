@@ -102,6 +102,10 @@ cleanup() {
     mv "$venv.previous" "$venv"
     echo "The update failed. The previous version and its settings are still in place." >&2
   fi
+  # A tunnel that is already running keeps the old files until it restarts.
+  if [ "$finished" -eq 1 ] && command -v systemctl >/dev/null 2>&1; then
+    systemctl try-restart wisp-mcp-openai-tunnel.service >/dev/null 2>&1 || true
+  fi
 }
 trap cleanup EXIT
 curl -fsSL "https://github.com/$repo/archive/refs/tags/$tag.tar.gz" -o "$tmp/source.tar.gz"
@@ -114,9 +118,12 @@ if ! id wisp-mcp >/dev/null 2>&1; then
 fi
 
 install -d -m 0755 /opt/wisp-mcp
-if [ -d "$venv" ]; then
-  rm -rf "$venv.previous"
+rm -rf "$venv.previous"
+if [ -f /etc/wisp-mcp/config.env ] && [ -d "$venv" ]; then
   mv "$venv" "$venv.previous"
+else
+  # Nothing here ever worked, such as after a first install with a wrong key.
+  rm -rf "$venv"
 fi
 python3 -m venv "$venv"
 "$venv/bin/python" -m pip install -q --upgrade pip
@@ -160,9 +167,6 @@ runuser -u wisp-mcp -- env HOME=/var/lib/wisp-mcp WISP_CONFIG_FILE="$new_config"
 mv "$new_config" /etc/wisp-mcp/config.env
 finished=1
 rm -rf "$venv.previous"
-if command -v systemctl >/dev/null 2>&1; then
-  systemctl try-restart wisp-mcp-openai-tunnel.service >/dev/null 2>&1 || true
-fi
 
 if [ "$with_openai" -eq 1 ]; then
   arch=$(uname -m)

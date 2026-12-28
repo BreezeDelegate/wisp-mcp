@@ -28,6 +28,13 @@ esac
 """
 
 
+# Records whether the new tunnel files were in place when the service was restarted.
+SYSTEMCTL = """#!/bin/sh
+[ "$1" = try-restart ] && [ -x /usr/local/bin/tunnel-client ] && touch "$HOME/restarted"
+exit 0
+"""
+
+
 def run(command: list[str], environment: dict[str, str], answers: list[tuple[str, str]]) -> tuple[int, str]:
     """Run in a terminal, since the installers read the key from one, and answer each prompt."""
     child, terminal = pty.fork()
@@ -73,9 +80,10 @@ def main() -> None:
             Path("/etc/ssl/certs/ca-certificates.crt").read_bytes() + certificate.read_bytes()
         )
         trusted.chmod(0o644)
+        (root / "home").mkdir()
         stubs = root / "bin"
         stubs.mkdir()
-        for name, text in {"curl": CURL, "systemctl": "#!/bin/sh\nexit 0\n"}.items():
+        for name, text in {"curl": CURL, "systemctl": SYSTEMCTL}.items():
             (stubs / name).write_text(text)
             (stubs / name).chmod(0o755)
         environment = {
@@ -92,6 +100,8 @@ def main() -> None:
         print("== first install, wrong key")
         code, _ = run(install, environment, list(zip(prompts, (url, "abc12345", "wrong"), strict=True)))
         assert code != 0 and not CONFIG.exists()
+        code, output = run(install, environment, list(zip(prompts, (url, "abc12345", "wrong"), strict=True)))
+        assert code != 0 and "previous version" not in output
 
         print("== install")
         good = list(zip(prompts, (url, "abc12345", TOKEN), strict=True))
@@ -112,6 +122,7 @@ def main() -> None:
         code, _ = run([*install, "--with-openai"], environment, good)
         assert code == 0 and not PREVIOUS.exists()
         assert os.access("/usr/local/bin/tunnel-client", os.X_OK)
+        assert (root / "home" / "restarted").exists()
         doctor(environment)
 
         print("== setup.sh")

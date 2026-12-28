@@ -66,7 +66,7 @@ def test_invalid_timeout_is_rejected(monkeypatch: pytest.MonkeyPatch, value: str
 
 def test_safe_path_blocks_traversal() -> None:
     assert safe_path("/oxide/logs") == "/oxide/logs"
-    for bad in ("oxide/logs", "/../etc/passwd", "/foo/./bar", "/foo\\bar"):
+    for bad in ("oxide/logs", "/../etc/passwd", "/foo/./bar", "/foo\\bar", "/\n", "/a\tb", "/a/.. "):
         with pytest.raises(WispError):
             safe_path(bad)
 

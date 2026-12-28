@@ -4,7 +4,7 @@ Wisp MCP uses the WISP Client API. The API token determines which servers and op
 
 ## Reporting a vulnerability
 
-If the Security tab of this repository offers **Report a vulnerability**, use it. Otherwise open an issue that only asks for a private contact. Do not publish exploit details or credentials in a public issue.
+Use [Report a vulnerability](https://github.com/BreezeDelegate/wisp-mcp/security/advisories/new): only the maintainer sees it. Do not publish exploit details or credentials in a public issue.
 
 Include the affected version, prerequisites, steps to reproduce with test data, observed impact, and a suggested fix if available. Never attach a real Client API token, bearer token, database credential, customer file, or private log.
 

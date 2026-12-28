@@ -231,6 +231,21 @@ def _file_result(content: str, max_chars: int) -> dict[str, Any]:
     }
 
 
+def _excerpt(lines: list[str], index: int, column: int, context_lines: int) -> tuple[str, bool]:
+    """Return the matching line with as much context as fits, and whether something was left out."""
+    for context in range(context_lines, -1, -1):
+        start, stop = max(0, index - context), min(len(lines), index + context + 1)
+        excerpt = "\n".join(f"{i + 1}: {lines[i]}" for i in range(start, stop))
+        if len(excerpt) <= _MAX_EXCERPT_CHARS:
+            return excerpt, context < context_lines
+    # The line alone is too long: keep the part around the match.
+    line = lines[index]
+    start = max(0, column - _MAX_EXCERPT_CHARS // 2)
+    stop = start + _MAX_EXCERPT_CHARS
+    before, after = "…" if start else "", "…" if stop < len(line) else ""
+    return f"{index + 1}: {before}{line[start:stop]}{after}", True
+
+
 @mcp.custom_route("/health", methods=["GET"])
 async def health(_request: Any) -> JSONResponse:
     return JSONResponse({"status": "ok", "version": APP_VERSION})
@@ -466,14 +481,7 @@ async def find_in_file(
             if len(matches) == max_matches:
                 limited = True
                 break
-            start = max(0, index - context_lines)
-            stop = min(len(lines), index + context_lines + 1)
-            excerpt = "\n".join(f"{i + 1}: {lines[i]}" for i in range(start, stop))
-            excerpt_truncated = len(excerpt) > _MAX_EXCERPT_CHARS
-            if excerpt_truncated:
-                # Too long to show with its context: keep the part of the line around the match.
-                cut = max(0, found.start() - _MAX_EXCERPT_CHARS // 2)
-                excerpt = f"{index + 1}: …{line[cut : cut + _MAX_EXCERPT_CHARS]}…"
+            excerpt, excerpt_truncated = _excerpt(lines, index, found.start(), context_lines)
             matches.append(
                 {
                     "line": index + 1,
