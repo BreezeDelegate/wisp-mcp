@@ -1,56 +1,55 @@
 # Wisp MCP
 
-**Administrer un panel de jeux WISP depuis un client IA compatible MCP.**
+Parle à ton serveur de jeu depuis Claude. Tu demandes « pourquoi le serveur a planté cette nuit ? », il ouvre les logs et te dit ce qu'il a trouvé.
 
-Wisp MCP communique avec l'**API Client WISP** pour lire l'état de serveurs, consulter les fichiers ou les logs et, lorsque tu l'autorises, effectuer certaines opérations d'administration. Il ne donne pas accès au système de l'hébergeur par SSH.
+Ça marche avec les hébergeurs qui utilisent le panel WISP, pour Rust, Minecraft ou un autre jeu. Les hébergeurs changent souvent le logo et les couleurs, donc si tu as un doute, regarde [comment reconnaître WISP](docs/panel-recognition.md) (en anglais).
 
-[English](README.md) · [Installation](docs/getting-started.md) · [Clients IA](docs/clients.md) · [Sécurité](SECURITY.md)
+## L'installer dans Claude
 
-## Est-ce compatible avec mon hébergement ?
+C'est pour l'application Claude sur Windows. Pas besoin de terminal.
 
-Ton hébergeur doit utiliser **WISP** et te permettre de créer un **token Client API**. Le panel peut être personnalisé aux couleurs de l'hébergeur.
+1. Télécharge le fichier `.mcpb` dans [Releases](https://github.com/BreezeDelegate/wisp-mcp/releases/latest).
+2. Dans Claude, ouvre les paramètres, puis la page de l'application de bureau (Desktop app). À côté de Extensions, choisis Manage, puis Advanced settings, puis Install Extension, et prends le fichier. Les noms peuvent être traduits chez toi.
+3. Remplis l'adresse de ton panel et ta clé.
 
-![Exemple de panel client WISP](docs/assets/wisp-client-panel.webp)
+Le premier démarrage peut prendre une minute, parce qu'il faut télécharger Python et quelques bibliothèques.
 
-Le projet est indépendant de l'hébergeur. Il fonctionne avec les serveurs Minecraft, Rust ou d'autres jeux gérés par un panel WISP. Ce n'est **pas** un connecteur Pterodactyl, Docker ou SSH générique.
+## Ton adresse et ta clé
 
-## Fonctionnalités
+L'adresse, c'est le début de ce qu'affiche ton navigateur quand le panel est ouvert, par exemple `https://panel.example.com`. Ne mets rien de ce qui vient après.
 
-- Voir les serveurs accessibles et leur consommation de ressources.
-- Parcourir les dossiers, lire des fichiers et consulter les logs.
-- Rechercher dans de gros fichiers ou lire seulement un passage.
-- Modifier un fichier texte avec vérification SHA-256, lorsque l'écriture est autorisée.
-- Envoyer une commande console ou gérer l'alimentation, si ces permissions sont activées.
-- Créer, inspecter et gérer certaines sauvegardes ou bases de données, selon les permissions.
+Pour la clé, ouvre la liste de tes serveurs dans le panel et cherche Security Controls. Crée une clé et copie-la tout de suite, elle peut n'être affichée qu'une fois. Si tu ne trouves pas, demande à ton hébergeur comment créer une clé « WISP Client API ».
 
-Les suppressions et restaurations sont protégées par une permission destructrice distincte. **Attention :** une commande console ou une modification de fichier peut déjà avoir des effets importants. N'active que les fonctions nécessaires et conserve une sauvegarde. Le contenu de certains fichiers et logs peut être sensible.
+Cette clé vaut un mot de passe. Mets-la dans les réglages de l'extension, jamais dans la conversation.
 
-## Installation
+L'identifiant du serveur (server ID) est facultatif. C'est le petit code après `/server/` dans l'adresse.
 
-Prérequis : **Python 3.11+**, Git, URL du panel WISP et token Client API.
+## Ensuite, demande
 
-~~~bash
-git clone https://github.com/BreezeDelegate/wisp-mcp.git
-cd wisp-mcp
-./setup.sh
-wisp-mcp doctor
-~~~
+- « Mon serveur tourne bien ? Regarde la mémoire et le processeur. »
+- « Lis les derniers logs et dis-moi pourquoi ce plugin ne charge pas. »
+- « Change le nom du serveur dans la config, et garde une copie du fichier avant. »
 
-Sous Windows, utilise **setup.ps1** dans PowerShell. Le token est demandé localement, sans devoir le copier dans une conversation.
+Les deux premières marchent tout de suite. Pour la troisième, il faut autoriser les changements de fichiers.
 
-Pour déployer sur un VPS Linux, consulte le [script d'installation](install-vps.sh) et le [guide VPS](docs/vps.md). Lis toujours un script avant de l'exécuter avec des privilèges élevés.
+## Ce qu'il peut casser
 
-## Connecter un assistant IA
+Au départ, il peut seulement regarder. Il ne change rien tant que tu n'as pas activé un interrupteur dans les réglages de l'extension : fichiers, commandes console, démarrage et arrêt, sauvegardes, bases de données ou réglages du serveur.
 
-- **ChatGPT :** [configuration via tunnel sécurisé](docs/chatgpt.md).
-- **Claude Code et autres clients :** [transports et exemples](docs/clients.md).
+Supprimer un fichier, restaurer une sauvegarde, changer le mot de passe d'une base, forcer l'arrêt ou mettre à jour le serveur demande en plus un deuxième interrupteur, « Allow destructive operations ». Laisse-le éteint la plupart du temps.
 
-Lance le serveur en lecture seule, puis active individuellement les permissions nécessaires. Pour un accès HTTP distant, utilise TLS, un jeton d'authentification et une liste d'hôtes autorisés. Garde **WISP_ALLOW_DESTRUCTIVE=false** lors des opérations habituelles.
+Ce deuxième interrupteur ne couvre pas tout. Si tu autorises les fichiers, il peut écraser une config. Si tu autorises la console, il peut lancer toutes les commandes qu'elle accepte, y compris une qui efface des données. Fais une sauvegarde avant.
 
-## Documentation
+Tout ce que l'IA lit arrive dans ta conversation, y compris les mots de passe écrits dans les fichiers de config.
 
-[Premiers pas](docs/getting-started.md) · [Reconnaître WISP](docs/panel-recognition.md) · [Exploitation](docs/operations.md) · [Sécurité](SECURITY.md) · [Contribuer](CONTRIBUTING.md)
+## ChatGPT, Claude Code et les autres
 
-## Licence
+Il marche aussi avec [d'autres applications d'IA](docs/clients.md), ou depuis [un petit serveur Linux qui reste allumé](docs/vps.md). Tous les réglages sont dans [operations](docs/operations.md). Ces pages sont en anglais.
 
-**PolyForm Noncommercial 1.0.0** : le code peut être consulté, mais la licence publique n'autorise pas l'utilisation commerciale. Voir [LICENSE](LICENSE) pour le texte intégral. Une autorisation séparée est nécessaire pour les usages commerciaux.
+## Un souci ?
+
+[Écris-le ici](https://github.com/BreezeDelegate/wisp-mcp/issues), avec le message affiché. Cache d'abord ta clé et tes mots de passe.
+
+---
+
+[Read in English](README.md). Gratuit pour un usage non commercial, sous licence [PolyForm Noncommercial](LICENSE). Outil non officiel, sans lien avec WISP.

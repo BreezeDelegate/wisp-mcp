@@ -1,86 +1,41 @@
 # Connect an AI client
 
-Wisp MCP is not tied to one AI product. It implements standard Model Context Protocol transports, so any MCP client that supports **stdio** or **Streamable HTTP** can use it.
+Any client that speaks MCP over stdio or Streamable HTTP can use Wisp MCP.
 
-The AI client is a separate layer from the WISP panel connection:
+## Claude app
 
-1. Wisp MCP connects to your WISP panel with a Client API token.
-2. Your AI client connects to Wisp MCP.
-3. Capability switches decide what the AI is allowed to change.
+Install the `.mcpb` file from the [latest release](https://github.com/BreezeDelegate/wisp-mcp/releases/latest), as explained in the [README](../README.md).
 
-## ChatGPT
-
-For an always-on VPS, keep Wisp MCP private and use OpenAI Secure MCP Tunnel.
-
-Install with the tunnel helper:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/BreezeDelegate/wisp-mcp/main/install-vps.sh | sudo bash -s -- --with-openai
-```
-
-After creating the tunnel and its runtime key in your OpenAI account:
-
-```bash
-sudo wisp-mcp-openai-setup
-```
-
-Then add the resulting MCP app in ChatGPT Developer Mode and scan its tools. OpenAI changes availability and UI over time, so use the current official documentation when it differs from this guide:
-
-- https://developers.openai.com/api/docs/guides/secure-mcp-tunnels
-- https://help.openai.com/en/articles/12584461-developer-mode-apps-and-full-mcp-connectors-in-chatgpt-beta
+The app is expected to provide `uv`, the program that downloads Python and the libraries. If the extension log says `uv` can't be found, install it from [docs.astral.sh/uv](https://docs.astral.sh/uv/getting-started/installation/) and restart Claude.
 
 ## Claude Code
 
-Claude Code supports MCP servers directly from its CLI.
-
-If Claude Code runs on the same machine as Wisp MCP:
+On the same machine, use the path printed by the [setup script](getting-started.md):
 
 ```bash
-claude mcp add --scope user wisp -- /usr/local/bin/wisp-mcp-stdio
+claude mcp add --scope user wisp -- /full/path/to/wisp-mcp stdio
 ```
 
-If Wisp MCP runs on a remote VPS, SSH can carry the stdio transport without exposing an MCP HTTP port:
+With Wisp MCP on a [Linux server](vps.md), SSH can carry the connection and no port has to be opened:
 
 ```bash
 claude mcp add --scope user wisp -- ssh user@your-vps /usr/local/bin/wisp-mcp-stdio
 ```
 
-Use SSH keys so the connection can start without an interactive password prompt, then verify:
+Use an SSH key, since nobody will be there to type a password. The configuration is only readable by root and the `wisp-mcp` group, so add your user to that group once, then log in again:
 
 ```bash
-claude mcp get wisp
+sudo usermod -aG wisp-mcp user
 ```
 
-Current Anthropic MCP documentation:
+Members of that group can read the WISP key.
 
-- https://docs.anthropic.com/en/docs/mcp
-- https://docs.anthropic.com/en/docs/claude-code/mcp
+Check with `claude mcp get wisp`. See also the [Claude Code MCP documentation](https://code.claude.com/docs/en/mcp).
 
-## Claude Desktop and other desktop clients
+## ChatGPT
 
-Use the `.mcpb` artifact from the latest GitHub release if your client supports MCP Bundles. Otherwise configure the standard stdio command:
+See [chatgpt.md](chatgpt.md).
 
-```text
-/usr/local/bin/wisp-mcp-stdio
-```
+## Over HTTP
 
-For a local Python installation, use the installed `wisp-mcp` executable instead.
-
-## Other MCP clients and agents
-
-Wisp MCP supports the two standard MCP deployment shapes:
-
-- **stdio** for a client that can launch a local command, including an SSH command to a remote VPS;
-- **Streamable HTTP** for a remote MCP endpoint behind authentication, a reverse proxy, VPN, or private tunnel.
-
-Run the HTTP transport with:
-
-```bash
-wisp-mcp serve
-```
-
-Do not expose an unauthenticated MCP endpoint directly to the Internet. See [operations.md](operations.md) for the security settings.
-
-## Compatibility rule
-
-A product does not need a special "Wisp MCP integration". It needs MCP client support and one of the transports above. Products without MCP support cannot use Wisp MCP directly.
+`wisp-mcp serve` starts a Streamable HTTP server on `127.0.0.1:8000`, at `/mcp`. Read [operations.md](operations.md) before making it reachable from anywhere else.

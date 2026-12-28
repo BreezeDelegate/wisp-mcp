@@ -1,19 +1,28 @@
 # Changelog
 
-## Unreleased - 2026-10-29
+## 1.5.0 - not released yet
 
-- retire the public onboarding website and its deployment code; retain the documentation in this repository
-- rework English and French setup guidance; document security boundaries and contributing requirements
-- include the full standard PolyForm Noncommercial 1.0.0 license text without changing permissions
+Fixed:
 
-## 1.5.0 - 2026-09-07
+- show the AI why a tool failed; recent versions of the MCP library replaced every message, including "capability disabled", with a generic one
+- never send a change twice after a gateway error; a console command or a toggle could run twice
+- report a panel redirect as an error instead of a success
+- make `doctor` fail when the address answers with something other than the WISP API
+- refuse console commands containing a line break, and refuse to delete the server root
+- keep the API key out of error messages even when a long message is cut in the middle of it
+- create the configuration file as private from the start, and check the panel address before saving it
+- say so when the configuration file can't be read
+- `setup.ps1`: work without the `py` launcher and stop at the first failure
+- `install-vps.sh`: install `python3-venv` when missing, and take the tunnel files from the installed release
+- `wisp-mcp-openai-setup`: keep the runtime key out of the process list
+- `compose.yml`: make the container reachable when `.env` comes from `.env.example`
 
-- rebuild the public site as a clean-slate, step-first onboarding wizard with no marketing landing layer or reused legacy UI structure
-- prevent stale HTML/CSS/JS combinations by fingerprinting public asset URLs and forcing HTML revalidation
-- replace the GitHub Pages landing page with a guided, bilingual public onboarding for ChatGPT and WISP
-- add a privacy-preserving local readiness checklist and explicit least-privilege setup flow
-- add a hardened static-site container deployment for `wisp.hinoake.com` with rollback support
-- move canonical documentation and discovery URLs to `https://wisp.hinoake.com/`
+Changed:
+
+- describe every tool and parameter for the AI, and correct the annotations of the two toggle tools
+- shorter README and docs, in English and French
+- full text of the PolyForm Noncommercial 1.0.0 license, same terms
+- the onboarding website is gone; the documentation lives in this repository
 
 ## 1.4.1 - 2026-08-15
 

@@ -1,20 +1,21 @@
-# VPS sizing
+# On a Linux server that stays on
 
-Wisp MCP itself is small. The VPS only needs to keep Python and, optionally, a private tunnel client running. The game server can remain at the Wisp hosting provider.
+You need this for ChatGPT, or if you want to reach your game server from several computers. The Claude app doesn't need it.
 
-A current low-cost Linux VPS is enough for Wisp MCP plus a few lightweight services. As of 2026-08-15, OVHcloud France lists:
+This machine doesn't host your game, that stays with your host. Wisp MCP is light, so the smallest server of any provider is enough for it alone.
 
-| Plan | vCPU | RAM | NVMe | Starting price excluding tax | Good fit |
-| --- | ---: | ---: | ---: | ---: | --- |
-| VPS-1 | 2 | 4 GB | 40 GB | 3.81 EUR/month | Wisp MCP, tunnel, small sites |
-| VPS-2 | 4 | 8 GB | 75 GB | 7.21 EUR/month | several sites, small databases, light CI |
-| VPS-3 | 6 | 12 GB | 100 GB | 10.40 EUR/month | heavier builds and multiple services |
-| VPS-4 | 8 | 24 GB | 200 GB | 19.96 EUR/month | larger mixed workloads |
+On Debian 12, Ubuntu 24.04 or newer:
 
-Pricing and specifications change. Check the current provider page before buying:
+```bash
+curl -fsSL https://raw.githubusercontent.com/BreezeDelegate/wisp-mcp/main/install-vps.sh -o install-vps.sh
+less install-vps.sh
+sudo bash install-vps.sh
+```
 
-https://www.ovhcloud.com/fr/vps/configurator/
+The second line is there so you can read the script before running it as root. Add `--with-openai` at the end for [ChatGPT](chatgpt.md).
 
-There is no affiliate link in this project.
+It installs the latest release, creates a `wisp-mcp` system user, asks for your panel address and key, and checks that they work. The settings are in `/etc/wisp-mcp/config.env` and start read-only.
 
-For Wisp MCP alone, start small. Upgrade only when other services actually need more CPU, memory, or storage.
+To update, run it again. It asks for the address and key again, and turns every switch back off.
+
+Next: [connect your AI client](clients.md).

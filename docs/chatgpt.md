@@ -1,40 +1,25 @@
-# ChatGPT and OpenAI
+# ChatGPT
 
-For an always-on private deployment, run Wisp MCP on a Linux VPS and connect it with OpenAI Secure MCP Tunnel. The tunnel is outbound-only, so the MCP server does not need a public listener or inbound firewall rule.
+ChatGPT can't start a program on your computer, so Wisp MCP runs on a [Linux server that stays on](vps.md) and connects through OpenAI's Secure MCP Tunnel. The tunnel only makes outgoing connections, so you don't open any port.
 
-OpenAI currently documents full MCP write/modify actions for ChatGPT Business, Enterprise and Edu. Pro can use custom MCP in developer mode for read/fetch, but not full write control. Check current OpenAI availability before choosing a plan.
+What you can use depends on your ChatGPT plan and workspace settings. Check [OpenAI's page on custom MCP servers](https://help.openai.com/en/articles/12584461) first.
 
-## Automated server side
+1. On the server, install Wisp MCP with the tunnel client:
 
-Install Wisp MCP and the official OpenAI tunnel client:
+   ```bash
+   curl -fsSL https://raw.githubusercontent.com/BreezeDelegate/wisp-mcp/main/install-vps.sh -o install-vps.sh
+   less install-vps.sh
+   sudo bash install-vps.sh --with-openai
+   ```
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/BreezeDelegate/wisp-mcp/main/install-vps.sh | sudo bash -s -- --with-openai
-```
+2. In your OpenAI account, create a tunnel and a runtime API key for it. [OpenAI explains how](https://developers.openai.com/api/docs/guides/secure-mcp-tunnels).
 
-The installer verifies the Wisp API before it finishes.
+3. Back on the server, enter both in the terminal, never in a chat:
 
-## OpenAI account steps
+   ```bash
+   sudo wisp-mcp-openai-setup
+   ```
 
-In OpenAI Platform:
+4. When it says the tunnel is ready, add a custom MCP server in ChatGPT, choose Tunnel as the connection and pick yours.
 
-1. Create or select an MCP tunnel.
-2. Associate it with the intended organization/workspace as required by your account setup.
-3. Create a separate runtime API key for the tunnel client with Tunnels Read + Use.
-
-Then on the VPS:
-
-```bash
-sudo wisp-mcp-openai-setup
-```
-
-Enter the tunnel ID and runtime API key only in the terminal prompt.
-
-When the helper reports that the tunnel is ready, create a developer-mode app in ChatGPT, choose Tunnel as the connection type, select the tunnel, scan tools, and create the app. Then start a new chat and select the app from the app/tool picker or invoke it with an @ mention when available.
-
-Current OpenAI documentation:
-
-- https://developers.openai.com/api/docs/guides/secure-mcp-tunnels
-- https://help.openai.com/en/articles/12584461-developer-mode-apps-and-full-mcp-connectors-in-chatgpt-beta
-
-OpenAI product availability and UI can change. Follow the current official documentation when it differs from this guide.
+OpenAI moves these menus around. If something doesn't match, trust their page.
