@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from urllib.parse import urlparse
 
+import httpx
 from dotenv import load_dotenv
 from mcp.server.mcpserver.exceptions import ToolError
 
@@ -97,7 +98,8 @@ def validate_panel_url(panel_url: str) -> str:
     try:
         parsed = urlparse(panel_url)
         valid = bool(_PANEL_URL_RE.fullmatch(panel_url) and parsed.hostname) and parsed.port != 0
-    except ValueError:  # malformed port or IPv6 address
+        httpx.URL(panel_url)
+    except (ValueError, httpx.InvalidURL):  # malformed port, IPv6 address or international name
         valid = False
     if not valid:
         raise WispError(
@@ -180,8 +182,8 @@ def validate_object_id(value: str, label: str = "ID") -> str:
 def safe_path(path: str) -> str:
     if not isinstance(path, str) or not path.startswith("/"):
         raise WispError("Server file paths must start with '/'")
-    if len(path) > 4096 or "\x00" in path or "\\" in path:
+    if len(path) > 4096 or "\\" in path or any(ord(character) < 32 for character in path):
         raise WispError("Invalid server file path")
-    if any(part in {"..", "."} for part in path.split("/")):
+    if any(part.strip() in {"..", "."} for part in path.split("/")):
         raise WispError("Server file paths cannot contain '.' or '..' segments")
     return path
