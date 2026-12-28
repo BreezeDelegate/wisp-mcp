@@ -17,27 +17,35 @@ _REDACT_KEYS = ("token", "secret", "password", "authorization", "cookie", "sessi
 _RETRYABLE = {429, 502, 503, 504}
 
 
-def _redact(value: Any) -> Any:
+def _mask(text: str, secrets: tuple[str, ...]) -> str:
+    for secret in secrets:
+        if secret:
+            text = text.replace(secret, "[redacted]")
+    return text
+
+
+def _redact(value: Any, secrets: tuple[str, ...] = ()) -> Any:
     if isinstance(value, dict):
         return {
             str(key): (
-                "[redacted]" if any(marker in str(key).lower() for marker in _REDACT_KEYS) else _redact(item)
+                "[redacted]"
+                if any(marker in str(key).lower() for marker in _REDACT_KEYS)
+                else _redact(item, secrets)
             )
             for key, item in value.items()
         }
     if isinstance(value, list):
-        return [_redact(item) for item in value[:50]]
-    if isinstance(value, str) and len(value) > MAX_ERROR_TEXT:
-        return value[:MAX_ERROR_TEXT] + "…"
+        return [_redact(item, secrets) for item in value[:50]]
+    if isinstance(value, str):
+        # Mask before truncating: a secret cut in half would no longer match.
+        value = _mask(value, secrets)
+        if len(value) > MAX_ERROR_TEXT:
+            return value[:MAX_ERROR_TEXT] + "…"
     return value
 
 
 def _safe_error(payload: Any, *secrets: str) -> str:
-    text = repr(_redact(payload))
-    for secret in secrets:
-        if secret:
-            text = text.replace(secret, "[redacted]")
-    return text[:2_000]
+    return _mask(repr(_redact(payload, secrets)), secrets)[:2_000]
 
 
 class WispClient:
@@ -61,9 +69,14 @@ class WispClient:
         *,
         json: dict[str, Any] | None = None,
         params: dict[str, Any] | None = None,
+        allow_redirect: bool = False,
     ) -> Any:
         url = f"{self.settings.panel_url}{path}"
         timeout = httpx.Timeout(self.settings.timeout)
+        is_read = method.upper() == "GET"
+        # A gateway error can arrive after the panel has already acted. Repeating a write could
+        # run a console command or flip a toggle twice, so writes are only retried on 429.
+        retryable = _RETRYABLE if is_read else {429}
         try:
             async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
                 response: httpx.Response | None = None
@@ -75,7 +88,7 @@ class WispClient:
                         json=json,
                         params=params,
                     )
-                    if response.status_code not in _RETRYABLE or attempt == 1:
+                    if response.status_code not in retryable or attempt == 1:
                         break
                     retry_after = response.headers.get("Retry-After", "")
                     try:
@@ -84,7 +97,10 @@ class WispClient:
                         delay = 0.25
                     await asyncio.sleep(delay)
         except httpx.TimeoutException as exc:
-            raise WispError("Wisp API request timed out") from exc
+            message = "Wisp API request timed out"
+            if not is_read:
+                message += ". The change may still have been applied; check before trying again."
+            raise WispError(message) from exc
         except httpx.RequestError as exc:
             raise WispError("Could not reach the Wisp API") from exc
 
@@ -93,6 +109,11 @@ class WispClient:
         if response.status_code == 204:
             return {"ok": True, "status_code": 204}
         if 300 <= response.status_code < 400:
+            if not allow_redirect:
+                raise WispError(
+                    f"The Wisp panel redirected the request (HTTP {response.status_code}). "
+                    "Check WISP_PANEL_URL and the API token."
+                )
             return {
                 "status_code": response.status_code,
                 "location": response.headers.get("Location"),
@@ -101,7 +122,8 @@ class WispClient:
         try:
             payload: Any = response.json()
         except ValueError:
-            payload = {"text": response.text[:MAX_ERROR_TEXT]}
+            text = _mask(response.text, (self.settings.api_token, self.settings.mcp_auth_token))
+            payload = {"text": text[:MAX_ERROR_TEXT]}
 
         if response.is_error:
             safe_payload = _safe_error(payload, self.settings.api_token, self.settings.mcp_auth_token)

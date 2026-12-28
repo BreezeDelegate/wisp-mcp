@@ -72,7 +72,7 @@ def test_safe_path_blocks_traversal() -> None:
 
 
 def test_server_id_validation() -> None:
-    assert validate_server_id("e8a83c9b") == "e8a83c9b"
+    assert validate_server_id("abc12345") == "abc12345"
     with pytest.raises(WispError):
         validate_server_id("../bad")
 
@@ -89,3 +89,10 @@ def test_new_write_capabilities_default_off(monkeypatch: pytest.MonkeyPatch) -> 
     settings = load_settings()
     assert settings.allow_databases is False
     assert settings.allow_server_settings is False
+
+
+def test_unreadable_config_file_is_named(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("WISP_PANEL_URL")
+    monkeypatch.setenv("WISP_CONFIG_FILE", "/nowhere/config.env")
+    with pytest.raises(WispError, match=r"/nowhere/config\.env"):
+        load_settings()

@@ -3,19 +3,29 @@ from __future__ import annotations
 import argparse
 import asyncio
 import getpass
+import os
 import sys
 from pathlib import Path
 
 from .client import WispClient
-from .compatibility import check_compatibility
-from .config import WispError, default_config_path, load_settings, validate_server_id
+from .compatibility import check_compatibility, validate_servers
+from .config import (
+    WispError,
+    default_config_path,
+    load_settings,
+    validate_panel_url,
+    validate_server_id,
+)
 from .server import run_http, run_stdio
 
 
 def _write_config(path: Path, values: dict[str, str]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text("".join(f"{key}={value}\n" for key, value in values.items()), encoding="utf-8")
-    path.chmod(0o600)
+    # Private from the start: the token must never sit in a file other users can read.
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+        path.chmod(0o600)
+        handle.write("".join(f"{key}={value}\n" for key, value in values.items()))
 
 
 def init_config(path: Path | None = None) -> Path:
@@ -25,6 +35,7 @@ def init_config(path: Path | None = None) -> Path:
     token = getpass.getpass("Wisp API token: ").strip()
     if not panel or not token:
         raise WispError("Panel URL and API token are required")
+    validate_panel_url(panel)
     if server_id:
         validate_server_id(server_id)
     values = {
@@ -56,7 +67,8 @@ async def doctor() -> None:
         raise WispError("WISP_API_TOKEN is not configured")
     client = WispClient(settings)
     payload = await client.request("GET", "/api/client/servers")
-    count = len(payload.get("data", [])) if isinstance(payload, dict) else 0
+    validate_servers(payload)
+    count = len(payload["data"])
     if settings.default_server_id:
         sid = validate_server_id(settings.default_server_id)
         await client.request("GET", f"/api/client/servers/{sid}/resources")

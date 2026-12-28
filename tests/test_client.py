@@ -80,7 +80,7 @@ async def test_request_retries_then_handles_no_content(monkeypatch: pytest.Monke
         nonlocal calls
         calls += 1
         if calls == 1:
-            return httpx.Response(503, headers={"Retry-After": "0"})
+            return httpx.Response(429, headers={"Retry-After": "0"})
         return httpx.Response(204)
 
     async def fake_sleep(delay: float) -> None:
@@ -164,3 +164,72 @@ async def test_non_json_http_error_is_safe(monkeypatch: pytest.MonkeyPatch) -> N
 
     assert "500" in str(exc_info.value)
     assert "upstream exploded" in str(exc_info.value)
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(("method", "expected_calls"), [("GET", 2), ("POST", 1), ("DELETE", 1)])
+async def test_gateway_errors_never_repeat_a_write(
+    monkeypatch: pytest.MonkeyPatch, method: str, expected_calls: int
+) -> None:
+    monkeypatch.setenv("WISP_API_TOKEN", "test-token")
+    calls = 0
+
+    async def fake_request(*args: object, **kwargs: object) -> httpx.Response:
+        nonlocal calls
+        calls += 1
+        return httpx.Response(504, request=httpx.Request(method, "https://panel.example.test"))
+
+    async def fake_sleep(delay: float) -> None:
+        return None
+
+    monkeypatch.setattr(httpx.AsyncClient, "request", fake_request)
+    monkeypatch.setattr(client_module.asyncio, "sleep", fake_sleep)
+    with pytest.raises(WispError, match="504"):
+        await WispClient(load_settings()).request(method, "/api/client/servers/abc/command")
+    assert calls == expected_calls
+
+
+@pytest.mark.asyncio
+async def test_write_timeout_says_the_change_may_be_applied(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("WISP_API_TOKEN", "test-token")
+
+    async def boom(*args: object, **kwargs: object) -> httpx.Response:
+        raise httpx.ReadTimeout("slow")
+
+    monkeypatch.setattr(httpx.AsyncClient, "request", boom)
+    with pytest.raises(WispError, match="may still have been applied"):
+        await WispClient(load_settings()).request("POST", "/api/client/servers/abc/power")
+
+
+@pytest.mark.asyncio
+async def test_redirect_is_an_error_unless_expected(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("WISP_API_TOKEN", "test-token")
+    client = WispClient(load_settings())
+
+    async def fake_request(*args: object, **kwargs: object) -> httpx.Response:
+        return httpx.Response(302, headers={"Location": "https://files.example.test/backup"})
+
+    monkeypatch.setattr(httpx.AsyncClient, "request", fake_request)
+    with pytest.raises(WispError, match="redirected"):
+        await client.request("POST", "/api/client/servers/abc/command")
+    result = await client.request("GET", "/download", allow_redirect=True)
+    assert result == {"status_code": 302, "location": "https://files.example.test/backup"}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("as_json", [True, False])
+async def test_token_cut_by_truncation_is_not_leaked(monkeypatch: pytest.MonkeyPatch, as_json: bool) -> None:
+    token = "upstream-api-token-value"
+    monkeypatch.setenv("WISP_API_TOKEN", token)
+    body = "x" * 490 + token
+
+    async def fake_request(*args: object, **kwargs: object) -> httpx.Response:
+        request = httpx.Request("GET", "https://panel.example.test")
+        if as_json:
+            return httpx.Response(500, request=request, json={"error": body})
+        return httpx.Response(500, request=request, text=body)
+
+    monkeypatch.setattr(httpx.AsyncClient, "request", fake_request)
+    with pytest.raises(WispError) as exc_info:
+        await WispClient(load_settings()).request("GET", "/api/client/servers")
+    assert token[:8] not in str(exc_info.value)
