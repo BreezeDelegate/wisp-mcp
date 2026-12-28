@@ -46,6 +46,8 @@ Whatever the AI reads goes into your conversation, including passwords written i
 
 It also works with [other AI apps](docs/clients.md), or from [a small Linux server that stays on](docs/vps.md). All the settings are in [operations](docs/operations.md).
 
+The full list of tools is on [Glama](https://glama.ai/mcp/servers/BreezeDelegate/wisp-mcp).
+
 ## A problem?
 
 [Write it here](https://github.com/BreezeDelegate/wisp-mcp/issues), with the message you see. Hide your key and your passwords first.

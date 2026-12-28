@@ -46,6 +46,8 @@ Tout ce que l'IA lit arrive dans ta conversation, y compris les mots de passe é
 
 Il marche aussi avec [d'autres applications d'IA](docs/clients.md), ou depuis [un petit serveur Linux qui reste allumé](docs/vps.md). Tous les réglages sont dans [operations](docs/operations.md). Ces pages sont en anglais.
 
+La liste complète des outils est sur [Glama](https://glama.ai/mcp/servers/BreezeDelegate/wisp-mcp).
+
 ## Un souci ?
 
 [Écris-le ici](https://github.com/BreezeDelegate/wisp-mcp/issues), avec le message affiché. Cache d'abord ta clé et tes mots de passe.
