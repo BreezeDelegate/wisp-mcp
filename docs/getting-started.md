@@ -1,12 +1,8 @@
-# Getting started
+# Install from the source code
 
-## 1. Create a Wisp API token
+For the Claude app, the [README](../README.md) is shorter and needs no terminal. This page is for every other MCP client.
 
-Open your Wisp panel, go to your account security controls, and create a Client API token. Treat it like a password.
-
-Your server ID is the short identifier shown in the server URL. For example, `/server/ABCDEFGH` uses `ABCDEFGH`.
-
-## 2. Install
+You need Python 3.11 or newer, Git, your panel address and a WISP Client API key.
 
 Linux and macOS:
 
@@ -21,52 +17,39 @@ Windows PowerShell:
 ```powershell
 git clone https://github.com/BreezeDelegate/wisp-mcp.git
 cd wisp-mcp
-.\setup.ps1
+powershell -ExecutionPolicy Bypass -File .\setup.ps1
 ```
 
-The setup asks for the panel URL, API token, and optional default server ID. The token is stored in a user-only configuration file.
+The script asks for the address, the key and an optional server ID. For a panel page at `/server/ABCDEFGH`, the server ID is `ABCDEFGH`. It then lists your servers to check that the key works, without changing anything.
 
-## 3. Check the connection
+The answers are saved in `.config/wisp-mcp/config.env` in your home folder. The file contains your key, so keep it private.
 
-```bash
-wisp-mcp doctor
-```
+## Connect your client
 
-A successful check confirms the token can list servers and, when configured, read the default server status.
-
-## 4. Connect an MCP client
-
-Choose your client path in [clients.md](clients.md). For local clients, use the `wisp-mcp` executable with the `stdio` argument or no argument.
-
-Generic configuration shape:
+The script ends by printing the full path of the program it installed. It isn't added to your PATH, so use that full path everywhere:
 
 ```json
 {
   "mcpServers": {
     "wisp": {
-      "command": "/path/to/wisp-mcp",
+      "command": "/full/path/to/wisp-mcp",
       "args": ["stdio"]
     }
   }
 }
 ```
 
-The setup script prints the exact executable path it installed.
+[clients.md](clients.md) covers Claude Code, ChatGPT and the others.
 
-## 5. Enable write access only when needed
+To check the connection again later, run the same program with `doctor` instead of `stdio`.
 
-Start read-only. To edit server files and use the console:
+## Allow changes
+
+Everything starts read-only. Edit `config.env`, turn on what you need, then restart your client:
 
 ```env
 WISP_ALLOW_FILE_WRITES=true
 WISP_ALLOW_COMMANDS=true
 ```
 
-Add backup and power access when useful:
-
-```env
-WISP_ALLOW_BACKUPS=true
-WISP_ALLOW_POWER=true
-```
-
-Keep `WISP_ALLOW_DESTRUCTIVE=false` unless you explicitly need destructive operations.
+The full list is in [operations.md](operations.md).

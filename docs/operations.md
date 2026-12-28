@@ -1,62 +1,59 @@
-# Operations
+# Settings and operations
 
-## Safety model
+## Switches
 
-Wisp MCP separates read-only access from changing and destructive operations.
+Reading needs no switch. Everything else is off until you set one of these to `true`.
 
-A safe change sequence is:
-
-1. Read server status and the relevant file or log.
-2. Create a Wisp backup or copy the target file before a risky edit.
-3. Make the smallest change needed.
-4. Restart only when the application requires it.
-5. Re-read the changed file and inspect status and recent logs.
-6. Roll back if validation fails.
-
-These rules are also sent to MCP clients as server instructions.
-
-## Capability switches
-
-| Variable | Enables |
+| Variable | Allows |
 | --- | --- |
 | `WISP_ALLOW_COMMANDS` | Console commands |
-| `WISP_ALLOW_FILE_WRITES` | Create, write, copy, rename, compress and extract files |
-| `WISP_ALLOW_POWER` | Start, stop and restart |
-| `WISP_ALLOW_BACKUPS` | Create, lock and restore backups |
-| `WISP_ALLOW_DATABASES` | Create and modify databases |
-| `WISP_ALLOW_SERVER_SETTINGS` | Monitoring, support access and panel update actions |
-| `WISP_ALLOW_DESTRUCTIVE` | Delete, restore, rotate credentials, force kill and update actions |
+| `WISP_ALLOW_FILE_WRITES` | Creating, writing, copying, renaming, compressing and extracting files |
+| `WISP_ALLOW_POWER` | Start, stop, restart |
+| `WISP_ALLOW_BACKUPS` | Creating and locking backups |
+| `WISP_ALLOW_DATABASES` | Creating databases |
+| `WISP_ALLOW_SERVER_SETTINGS` | Switching monitoring and support access |
+| `WISP_ALLOW_DESTRUCTIVE` | See below |
 
-Read-only tools do not require these switches.
+`WISP_ALLOW_DESTRUCTIVE` does nothing alone. Together with the matching switch above, it allows deleting files, backups and databases, restoring a backup, rotating a database password, force-killing and updating the server.
 
-## HTTP deployment
+It doesn't protect you from a console command or a file edit. Those can do damage with their own switch only.
 
-Use Streamable HTTP only when local stdio is not suitable. Put TLS in front of the service and set a long `WISP_MCP_AUTH_TOKEN`.
+In the Claude app these are the switches in the extension settings.
 
-The server enables DNS rebinding protection. A remote bind also requires `WISP_MCP_ALLOWED_HOSTS`.
+## Other settings
 
-Do not expose port 8000 directly to the public Internet without an authenticated TLS layer.
+| Variable | Default | |
+| --- | --- | --- |
+| `WISP_PANEL_URL` | | HTTPS address of the panel, without a path |
+| `WISP_API_TOKEN` | | Client API key |
+| `WISP_SERVER_ID` | empty | Server used when none is named |
+| `WISP_TIMEOUT` | `30` | Seconds, from 1 to 120 |
+| `WISP_MAX_WRITE_BYTES` | `2000000` | Largest file it may write |
+| `WISP_CONFIG_FILE` | empty | Another file to read these settings from |
 
-## Upgrades
+## Editing files
 
-Before updating:
+`replace_in_file` and `safe_write_file` check that the file hasn't changed since the AI read it, and read it again afterwards. `write_file` overwrites without checking. The AI is told to prefer the first two.
 
-```bash
-wisp-mcp doctor
-pytest
-```
+This isn't a lock. Someone saving the same file at the same second can still be overwritten.
 
-After updating, run the same checks and verify the MCP client can list servers and read status.
+When a change times out or ends in a gateway error, it isn't sent again, because the panel may already have applied it. Look at the server before retrying.
 
+## Over HTTP
 
-## Large files and concurrent edits
+`wisp-mcp serve` listens on `127.0.0.1:8000`. To listen elsewhere, it refuses to start without `WISP_MCP_AUTH_TOKEN` (24 characters or more) and `WISP_MCP_ALLOWED_HOSTS`. Put TLS in front of it.
 
-Use `find_in_file` first when you know a symbol, setting, or error string. Use `read_file_chunk` only for the surrounding region you actually need. This keeps tool output bounded even for very large plugins and logs.
+| Variable | Default |
+| --- | --- |
+| `WISP_MCP_HOST` | `127.0.0.1` |
+| `WISP_MCP_PORT` | `8000` |
+| `WISP_MCP_AUTH_TOKEN` | empty |
+| `WISP_MCP_ALLOWED_HOSTS` | empty, for example `mcp.example.com` |
+| `WISP_MCP_ALLOWED_ORIGINS` | empty |
+| `WISP_ALLOW_UNAUTHENTICATED_REMOTE` | `false`, leave it that way |
 
-When editing an existing file, prefer `replace_in_file` for a focused change. It checks the SHA-256 fingerprint from the prior read before writing and verifies the resulting file afterward. Use `safe_write_file` when replacing the complete file is intentional. If the hash changed, re-read the file instead of forcing the write.
+With Docker, copy `.env.example` to `.env`, fill it in, set the token and allowed hosts (`localhost:*` for a local try), then run `docker compose up -d`.
 
-`write_file` remains available for creating a new file or for an intentional unguarded overwrite.
+## Checks
 
-## Context quality policy
-
-Context optimization is adaptive, not absolute. Use search and bounded reads to locate relevant code, then widen the read when correctness depends on global state, distant hooks, shared classes, control flow, or cross-file behavior. A full-file read is preferable to a token-saving shortcut when the shortcut increases regression risk.
+`wisp-mcp doctor` checks the key and the default server. `wisp-mcp compatibility` checks that the panel still answers in the format this version expects. Both only read.

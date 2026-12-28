@@ -1,78 +1,55 @@
 # Wisp MCP
 
-**Use a WISP game panel from an MCP-compatible AI client.**
+Talk to your game server from Claude. You ask "why did the server crash last night?", it opens the logs and tells you what it found.
 
-Wisp MCP connects to the **WISP Client API**. It can inspect game servers, read logs and files, and perform selected administrative actions through the panel. It does not provide shell access to the underlying host.
+It works with hosts that use the WISP panel, for Rust, Minecraft or any other game. Hosts often change the logo and the colours, so if you have a doubt, see [how to recognise WISP](docs/panel-recognition.md).
 
-[Français](README.fr.md) · [Setup](docs/getting-started.md) · [AI clients](docs/clients.md) · [Security](SECURITY.md)
+## Install it in Claude
 
-[![CI](https://github.com/BreezeDelegate/wisp-mcp/actions/workflows/ci.yml/badge.svg)](https://github.com/BreezeDelegate/wisp-mcp/actions/workflows/ci.yml)
-[![Latest release](https://img.shields.io/github/v/release/BreezeDelegate/wisp-mcp)](https://github.com/BreezeDelegate/wisp-mcp/releases/latest)
+This is for the Claude app on Windows. You don't need a terminal.
 
-## Is this for my server?
+1. Download the `.mcpb` file from [Releases](https://github.com/BreezeDelegate/wisp-mcp/releases/latest).
+2. In Claude, open Settings, then Desktop app. Next to Extensions, choose Manage, then Advanced settings, then Install Extension, and pick the file.
+3. Fill in the address of your panel and your key.
 
-Your hosting provider must use **WISP** and let you create a **Client API token**. The host may have customized the panel branding.
+The first start can take a minute, because Python and a few libraries have to be downloaded.
 
-![Example of a WISP client panel](docs/assets/wisp-client-panel.webp)
+## Your address and your key
 
-The integration works with the panel's API, regardless of which company hosts it. It can manage Minecraft, Rust, and other games exposed through the same panel. It is **not** a Pterodactyl, Docker, or general SSH integration.
+The address is the start of what your browser shows when the panel is open, for example `https://panel.example.com`. Leave out everything after that.
 
-## What you can do
+For the key, open the list of your servers in the panel and look for Security Controls. Create a key there and copy it straight away, it may only be shown once. If you can't find it, ask your host how to create a WISP Client API key.
 
-| Task | Access |
-| --- | --- |
-| List servers, inspect resources and audit logs | Read |
-| Browse directories, read files and search logs | Read |
-| Write files, run console commands, change power state | Optional |
-| Create and inspect backups; access database operations | Optional |
-| Delete files, restore/delete backups, or change destructive settings | Separate destructive capability |
+Treat the key like a password. Put it in the extension settings, never in the chat.
 
-Large-file reads can be bounded. Existing text files support SHA-256 guarded writes, to detect changes between reading and editing. These checks do not replace a backup.
+The server ID is optional. It's the short code after `/server/` in the address.
 
-**Important:** enabling console commands or file writes can still cause harmful changes, even with the destructive capability disabled. A Client API token can also expose sensitive data in logs or configuration files. Keep tokens private and enable the smallest capabilities you need.
+## Then just ask
 
-## Install locally
+- "Is my server running fine? Check the memory and the CPU."
+- "Read the latest logs and tell me why this plugin won't load."
+- "Change the server name in the config, and keep a copy of the file first."
 
-Requirements: **Python 3.11+**, Git, a WISP panel URL, and a WISP Client API token.
+The first two work right away. The third one needs you to allow file changes.
 
-~~~bash
-git clone https://github.com/BreezeDelegate/wisp-mcp.git
-cd wisp-mcp
-./setup.sh
-~~~
+## What it can break
 
-For Windows, use **setup.ps1** in PowerShell. The setup prompts for your panel URL and token and stores them in a user-only configuration file.
+At first it can only look. It can't change anything until you turn on a switch in the extension settings: file changes, console commands, power, backups, databases or server settings.
 
-Check the connection:
+Deleting a file, restoring a backup, changing a database password, force-killing or updating the server also need a second switch, "Allow destructive operations". Leave it off most of the time.
 
-~~~bash
-wisp-mcp doctor
-~~~
+That second switch doesn't cover everything. With file changes on, it can overwrite a config. With console commands on, it can run any command your console accepts, including one that wipes data. Make a backup first.
 
-This checks API access without modifying the game server. See the [step-by-step setup](docs/getting-started.md) for details.
+Whatever the AI reads goes into your conversation, including passwords written in config files.
 
-**Linux VPS:** an optional [installer](install-vps.sh) can set up a dedicated service user. Review the script before running it with elevated privileges. The [VPS guide](docs/vps.md) covers remote deployment.
+## ChatGPT, Claude Code and the rest
 
-## Connect your AI client
+It also works with [other AI apps](docs/clients.md), or from [a small Linux server that stays on](docs/vps.md). All the settings are in [operations](docs/operations.md).
 
-- **ChatGPT:** follow the [secure tunnel setup](docs/chatgpt.md).
-- **Claude Code:** see [client setup](docs/clients.md).
-- **Other MCP clients:** use **stdio** locally or authenticated **Streamable HTTP** remotely.
+## A problem?
 
-Start in read-only mode. To enable specific actions later, configure the corresponding **WISP_ALLOW_*** environment flags. Keep **WISP_ALLOW_DESTRUCTIVE=false** during routine use.
+[Write it here](https://github.com/BreezeDelegate/wisp-mcp/issues), with the message you see. Hide your key and your passwords first.
 
-The server's HTTP transport requires an allowed-host configuration when exposed remotely. Use TLS and a bearer token; avoid public unauthenticated endpoints.
+---
 
-## Project information
-
-- [Configuration and operations](docs/operations.md)
-- [Panel compatibility checks](docs/panel-recognition.md)
-- [API compatibility checks](docs/operations.md)
-- [Report a security issue](SECURITY.md)
-- [Contribute](CONTRIBUTING.md)
-- [Releases](https://github.com/BreezeDelegate/wisp-mcp/releases)
-- [MCP Registry](https://registry.modelcontextprotocol.io/?q=io.github.BreezeDelegate%2Fwisp-mcp)
-
-## License
-
-**PolyForm Noncommercial 1.0.0**. The source is available, but commercial use is not granted by the public license. See [LICENSE](LICENSE) for the full terms and required notice. Commercial licensing requires separate permission from the rights holder.
+[Lire en français](README.fr.md). Free for noncommercial use, under the [PolyForm Noncommercial](LICENSE) licence. Unofficial tool, not affiliated with WISP.
