@@ -4,6 +4,7 @@
 __pycache__/
 .pytest_cache/
 .ruff_cache/
+.mypy_cache/
 dist/
 tests/
 docs/
@@ -20,3 +21,11 @@ CONTRIBUTING.md
 SECURITY.md
 CHANGELOG.md
 *.pyc
+.env
+.env.*
+.gitattributes
+AGENTS.md
+glama.json
+uv.lock
+htmlcov/
+build/
