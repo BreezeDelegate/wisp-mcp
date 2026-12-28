@@ -1,29 +1,35 @@
 $ErrorActionPreference = "Stop"
 
-$python = Get-Command py -ErrorAction SilentlyContinue
-if ($python) {
-    $pythonCmd = @("py", "-3")
-} else {
-    $python = Get-Command python -ErrorAction Stop
-    $pythonCmd = @("python")
+# Native programs do not stop a PowerShell script when they fail, so check every exit code.
+function Invoke-Checked {
+    param([string]$Program, [string[]]$Arguments)
+    & $Program @Arguments
+    if ($LASTEXITCODE -ne 0) {
+        throw "Command failed ($LASTEXITCODE): $Program $($Arguments -join ' ')"
+    }
 }
 
-$version = & $pythonCmd[0] $pythonCmd[1..($pythonCmd.Length - 1)] -c "import sys; print(f'{sys.version_info.major}.{sys.version_info.minor}')"
-$parts = $version.Trim().Split('.')
-if ([int]$parts[0] -lt 3 -or ([int]$parts[0] -eq 3 -and [int]$parts[1] -lt 11)) {
-    throw "Python 3.11 or newer is required."
+if (Get-Command py -ErrorAction SilentlyContinue) {
+    $python = "py"
+    $pythonArgs = @("-3")
+} else {
+    Get-Command python -ErrorAction Stop | Out-Null
+    $python = "python"
+    $pythonArgs = @()
 }
+
+Invoke-Checked $python ($pythonArgs + @("-c", "import sys; sys.exit(sys.version_info < (3, 11) and 'Python 3.11 or newer is required.')"))
 
 $base = Join-Path $env:LOCALAPPDATA "wisp-mcp"
 $venv = Join-Path $base "venv"
 New-Item -ItemType Directory -Force -Path $base | Out-Null
-& $pythonCmd[0] $pythonCmd[1..($pythonCmd.Length - 1)] -m venv $venv
+Invoke-Checked $python ($pythonArgs + @("-m", "venv", $venv))
 $pythonExe = Join-Path $venv "Scripts\python.exe"
 $wispExe = Join-Path $venv "Scripts\wisp-mcp.exe"
-& $pythonExe -m pip install --upgrade pip
-& $pythonExe -m pip install .
-& $wispExe init
-& $wispExe doctor
+Invoke-Checked $pythonExe @("-m", "pip", "install", "--upgrade", "pip")
+Invoke-Checked $pythonExe @("-m", "pip", "install", $PSScriptRoot)
+Invoke-Checked $wispExe @("init")
+Invoke-Checked $wispExe @("doctor")
 Write-Host ""
 Write-Host "Installed executable:"
 Write-Host $wispExe

@@ -31,9 +31,10 @@ printf "CONTROL_PLANE_API_KEY=%s\n" "$api_key" > /etc/wisp-mcp/openai.env
 chown root:wisp-mcp /etc/wisp-mcp/openai.env
 chmod 0640 /etc/wisp-mcp/openai.env
 
+# Passed through the environment: arguments would be visible to every user in ps.
+export CONTROL_PLANE_API_KEY="$api_key"
 runuser -u wisp-mcp -- env \
   HOME=/var/lib/wisp-mcp \
-  CONTROL_PLANE_API_KEY="$api_key" \
   tunnel-client init \
     --force \
     --sample sample_mcp_stdio_local \
@@ -45,7 +46,6 @@ runuser -u wisp-mcp -- env \
 
 runuser -u wisp-mcp -- env \
   HOME=/var/lib/wisp-mcp \
-  CONTROL_PLANE_API_KEY="$api_key" \
   tunnel-client doctor --profile wisp --profile-dir /var/lib/wisp-mcp/tunnel/profiles --explain
 
 systemctl enable --now wisp-mcp-openai-tunnel.service
@@ -55,7 +55,7 @@ for _ in $(seq 1 30); do
     health=$(cat /run/wisp-mcp-tunnel/health.url)
     if curl -fsS "$health/readyz" >/dev/null 2>&1; then
       echo "OpenAI tunnel is ready."
-      echo "In ChatGPT, create a developer-mode app, choose Tunnel, select this tunnel, then scan tools."
+      echo "In ChatGPT, add a custom MCP server, choose Tunnel and select this tunnel."
       exit 0
     fi
   fi
