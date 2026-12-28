@@ -56,7 +56,8 @@ if sys.version_info < (3, 11):
     raise SystemExit("Python 3.11 or newer is required. Use Debian 12, Ubuntu 24.04+, or another current distribution.")
 PY
 
-if ! python3 -m venv --help >/dev/null 2>&1; then
+# Debian ships the venv module without ensurepip until python3-venv is installed.
+if ! python3 -c 'import ensurepip' >/dev/null 2>&1; then
   if command -v apt-get >/dev/null 2>&1; then
     apt-get update -qq
     DEBIAN_FRONTEND=noninteractive apt-get install -y -qq python3-venv
@@ -150,11 +151,8 @@ if [ "$with_openai" -eq 1 ]; then
   [ -n "$expected" ] && [ "$expected" = "$actual" ] || { echo "tunnel-client checksum verification failed." >&2; exit 1; }
   unzip -q "$tmp/tunnel.zip" -d "$tmp/tunnel"
   install -m 0755 "$tmp/tunnel/tunnel-client" /usr/local/bin/tunnel-client
-  curl -fsSL "https://raw.githubusercontent.com/$repo/main/scripts/wisp-mcp-openai-setup" -o "$tmp/wisp-mcp-openai-setup"
-  curl -fsSL "https://raw.githubusercontent.com/$repo/main/systemd/wisp-mcp-openai-tunnel.service" -o "$tmp/wisp-mcp-openai-tunnel.service"
-  bash -n "$tmp/wisp-mcp-openai-setup"
-  install -m 0755 "$tmp/wisp-mcp-openai-setup" /usr/local/sbin/wisp-mcp-openai-setup
-  install -m 0644 "$tmp/wisp-mcp-openai-tunnel.service" /etc/systemd/system/wisp-mcp-openai-tunnel.service
+  install -m 0755 "$source_dir/scripts/wisp-mcp-openai-setup" /usr/local/sbin/wisp-mcp-openai-setup
+  install -m 0644 "$source_dir/systemd/wisp-mcp-openai-tunnel.service" /etc/systemd/system/wisp-mcp-openai-tunnel.service
   systemctl daemon-reload
 fi
 

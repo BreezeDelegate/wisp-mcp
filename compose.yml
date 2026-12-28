@@ -2,6 +2,10 @@ services:
   wisp-mcp:
     build: .
     env_file: .env
+    environment:
+      # .env.example keeps 127.0.0.1 for local use; inside the container that would be unreachable.
+      WISP_MCP_HOST: 0.0.0.0
+      WISP_MCP_PORT: "8000"
     ports:
       - "127.0.0.1:8000:8000"
     restart: unless-stopped
