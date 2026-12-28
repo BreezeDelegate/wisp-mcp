@@ -11,8 +11,8 @@
   "packages": [
     {
       "registryType": "mcpb",
-      "identifier": "https://github.com/BreezeDelegate/wisp-mcp/releases/download/v1.4.0/wisp-mcp-1.4.0.mcpb",
-      "version": "1.4.1",
+      "identifier": "https://github.com/BreezeDelegate/wisp-mcp/releases/download/v1.5.0/wisp-mcp-1.5.0.mcpb",
+      "version": "1.5.0",
       "transport": {
         "type": "stdio"
       }
