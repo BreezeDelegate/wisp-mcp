@@ -11,7 +11,6 @@ import pty
 import stat
 import subprocess
 import sys
-import tarfile
 import tempfile
 import threading
 from pathlib import Path
@@ -65,8 +64,7 @@ def main() -> None:
     with tempfile.TemporaryDirectory() as temporary:
         root = Path(temporary)
         root.chmod(0o755)
-        with tarfile.open(source) as archive:
-            archive.extractall(root, filter="data")
+        subprocess.run(["tar", "-xzf", str(source), "-C", str(root)], check=True)
         repository = root / "wisp-mcp-test"
         panel, certificate = start(root)
         threading.Thread(target=panel.serve_forever, daemon=True).start()
