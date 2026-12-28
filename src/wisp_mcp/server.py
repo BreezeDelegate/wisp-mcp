@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import re
 from typing import Annotated, Any, Literal
 
 import uvicorn
@@ -25,7 +26,9 @@ from .config import (
 ServerIdArg = Annotated[
     str | None, Field(description="Wisp server ID. Omit to use the configured WISP_SERVER_ID default.")
 ]
-PathArg = Annotated[str, Field(description="Path in the selected server filesystem, starting from its root.")]
+PathArg = Annotated[
+    str, Field(description="Absolute path from the server root, starting with /, for example /oxide/config.")
+]
 PageArg = Annotated[int, Field(ge=1, description="1-based result page number.")]
 PerPageArg = Annotated[
     int, Field(ge=1, le=25, description="Number of results to return per page, from 1 to 25.")
@@ -35,6 +38,9 @@ DatabaseIdArg = Annotated[str, Field(description="Database object ID returned by
 Sha256Arg = Annotated[
     str, Field(description="64-character SHA-256 from the most recent read or fingerprint of the same file.")
 ]
+
+_MAX_TAIL_CHARS = 100_000
+_MAX_EXCERPT_CHARS = 4_000
 
 _READ_ONLY = ToolAnnotations(
     read_only_hint=True,
@@ -128,20 +134,94 @@ def _page_params(page: int, per_page: int) -> dict[str, int]:
 def _text_content(payload: Any) -> str:
     if not isinstance(payload, dict) or not isinstance(payload.get("content"), str):
         raise WispError("Wisp did not return text file content")
-    return payload["content"]
+    content: str = payload["content"]
+    try:
+        content.encode("utf-8")
+    except UnicodeEncodeError as exc:
+        raise WispError("This file is not readable text; it may be a binary file") from exc
+    return content
+
+
+async def _read_text(client: WispClient, server_id: str, path: str) -> str:
+    return _text_content(
+        await client.request("GET", _server_path(server_id, "/files/read"), json={"path": path})
+    )
+
+
+def _expected_sha256(value: str) -> str:
+    expected = value.strip().lower()
+    if not re.fullmatch(r"[0-9a-f]{64}", expected):
+        raise WispError("expected_sha256 must be a 64-character hexadecimal SHA-256")
+    return expected
+
+
+async def _read_unchanged(client: WispClient, server_id: str, path: str, expected_sha256: str) -> str:
+    content = await _read_text(client, server_id, path)
+    current = _sha256_text(content)
+    if current != expected_sha256:
+        raise WispError(
+            f"File changed since it was read: expected SHA-256 {expected_sha256}, current {current}. "
+            "Re-read before editing."
+        )
+    return content
+
+
+async def _write_verified(
+    client: WispClient, server_id: str, path: str, before: str, content: str, max_bytes: int
+) -> dict[str, Any]:
+    size = len(content.encode("utf-8"))
+    if size > max_bytes:
+        raise WispError(f"The new content exceeds the {max_bytes} byte limit")
+    if "\ufffd" in before and "\ufffd" in content:
+        raise WispError(
+            "This file contains characters that could not be read as UTF-8. Saving it would lose them "
+            "for good, so no change was made."
+        )
+    await client.request(
+        "POST", _server_path(server_id, "/files/write"), json={"path": path, "content": content}
+    )
+    try:
+        after = await _read_text(client, server_id, path)
+    except WispError as exc:
+        raise WispError(
+            f"The new content was sent, but it could not be checked: {exc} Read the file before trying again."
+        ) from exc
+    if after != content:
+        raise WispError("Wisp write verification failed: stored content does not match the requested content")
+    return {
+        "ok": True,
+        "path": path,
+        "previous_sha256": _sha256_text(before),
+        "sha256": _sha256_text(after),
+        "bytes": size,
+    }
+
+
+def _not_root(path: str, action: str) -> str:
+    clean_path = safe_path(path)
+    if not clean_path.strip("/ "):
+        raise WispError(f"Refusing to {action} the root of the server filesystem")
+    return clean_path
 
 
 def _sha256_text(content: str) -> str:
     return hashlib.sha256(content.encode("utf-8")).hexdigest()
 
 
-def _truncate_file_payload(payload: Any, max_chars: int) -> Any:
-    if not isinstance(payload, dict) or not isinstance(payload.get("content"), str):
-        return payload
-    content = payload["content"]
+def _hide_passwords(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {
+            key: "[hidden]" if key == "password" and item else _hide_passwords(item)
+            for key, item in value.items()
+        }
+    if isinstance(value, list):
+        return [_hide_passwords(item) for item in value]
+    return value
+
+
+def _file_result(content: str, max_chars: int) -> dict[str, Any]:
     end = min(len(content), max_chars)
     return {
-        **payload,
         "content": content[:end],
         "truncated": end < len(content),
         "original_characters": len(content),
@@ -274,10 +354,7 @@ async def read_file(
         raise WispError("max_chars must be between 1000 and 500000")
     settings = _settings()
     sid = _server_id(settings, server_id)
-    payload = await WispClient(settings).request(
-        "GET", _server_path(sid, "/files/read"), json={"path": safe_path(path)}
-    )
-    return _truncate_file_payload(payload, max_chars)
+    return _file_result(await _read_text(WispClient(settings), sid, safe_path(path)), max_chars)
 
 
 @mcp.tool(annotations=_READ_ONLY)
@@ -289,10 +366,7 @@ async def file_fingerprint(path: PathArg, server_id: ServerIdArg = None) -> dict
     settings = _settings()
     sid = _server_id(settings, server_id)
     clean_path = safe_path(path)
-    payload = await WispClient(settings).request(
-        "GET", _server_path(sid, "/files/read"), json={"path": clean_path}
-    )
-    content = _text_content(payload)
+    content = await _read_text(WispClient(settings), sid, clean_path)
     return {
         "path": clean_path,
         "sha256": _sha256_text(content),
@@ -325,10 +399,7 @@ async def read_file_chunk(
     settings = _settings()
     sid = _server_id(settings, server_id)
     clean_path = safe_path(path)
-    payload = await WispClient(settings).request(
-        "GET", _server_path(sid, "/files/read"), json={"path": clean_path}
-    )
-    content = _text_content(payload)
+    content = await _read_text(WispClient(settings), sid, clean_path)
     total = len(content)
     if offset_chars > total:
         raise WispError("offset_chars is beyond the end of the file")
@@ -353,7 +424,7 @@ async def find_in_file(
         Field(
             min_length=1,
             max_length=500,
-            description="Literal text to find; regular expressions are not supported.",
+            description="Literal text to find, within one line; regular expressions are not supported.",
         ),
     ],
     max_matches: Annotated[int, Field(ge=1, le=20, description="Maximum matching excerpts to return.")] = 20,
@@ -366,12 +437,14 @@ async def find_in_file(
     server_id: ServerIdArg = None,
 ) -> dict[str, Any]:
     """
-    Find literal text in a server file and return bounded, line-numbered excerpts. Use to locate
-    relevant sections before chunked reading or exact replacement; this is not regex search and
-    makes no changes.
+    Find literal text in a server file and return bounded, line-numbered excerpts, one per matching
+    line; limited tells whether more lines match. Use to locate relevant sections before chunked
+    reading or exact replacement; this is not regex search and makes no changes.
     """
     if not query or len(query) > 500:
         raise WispError("query must contain between 1 and 500 characters")
+    if query.splitlines() != [query]:
+        raise WispError("query must stay on one line; search for a single line of the text instead")
     if not 1 <= max_matches <= 20:
         raise WispError("max_matches must be between 1 and 20")
     if not 0 <= context_lines <= 10:
@@ -379,41 +452,43 @@ async def find_in_file(
     settings = _settings()
     sid = _server_id(settings, server_id)
     clean_path = safe_path(path)
-    payload = await WispClient(settings).request(
-        "GET", _server_path(sid, "/files/read"), json={"path": clean_path}
-    )
-    content = _text_content(payload)
+    content = await _read_text(WispClient(settings), sid, clean_path)
     raw_lines = content.splitlines(keepends=True)
     lines = [line.rstrip("\r\n") for line in raw_lines]
-    needle = query if case_sensitive else query.casefold()
+    # A pattern keeps exact offsets; folding the text first would shift them after letters like "ß".
+    needle = re.compile(re.escape(query), 0 if case_sensitive else re.IGNORECASE)
     matches: list[dict[str, Any]] = []
+    limited = False
     char_cursor = 0
     for index, line in enumerate(lines):
-        haystack = line if case_sensitive else line.casefold()
-        if needle in haystack:
+        found = needle.search(line)
+        if found:
+            if len(matches) == max_matches:
+                limited = True
+                break
             start = max(0, index - context_lines)
             stop = min(len(lines), index + context_lines + 1)
             excerpt = "\n".join(f"{i + 1}: {lines[i]}" for i in range(start, stop))
-            excerpt_truncated = len(excerpt) > 4_000
+            excerpt_truncated = len(excerpt) > _MAX_EXCERPT_CHARS
             if excerpt_truncated:
-                excerpt = excerpt[:4_000] + "…"
+                # Too long to show with its context: keep the part of the line around the match.
+                cut = max(0, found.start() - _MAX_EXCERPT_CHARS // 2)
+                excerpt = f"{index + 1}: …{line[cut : cut + _MAX_EXCERPT_CHARS]}…"
             matches.append(
                 {
                     "line": index + 1,
-                    "char_offset": char_cursor + haystack.find(needle),
+                    "char_offset": char_cursor + found.start(),
                     "excerpt": excerpt,
                     "excerpt_truncated": excerpt_truncated,
                 }
             )
-            if len(matches) >= max_matches:
-                break
         char_cursor += len(raw_lines[index])
     return {
         "path": clean_path,
         "query": query,
         "matches": matches,
         "match_count_returned": len(matches),
-        "limited": len(matches) >= max_matches,
+        "limited": limited,
         "sha256": _sha256_text(content),
         "total_characters": len(content),
         "total_lines": len(lines),
@@ -429,21 +504,23 @@ async def read_log_tail(
     server_id: ServerIdArg = None,
 ) -> dict[str, Any]:
     """
-    Return the last requested lines from a text log file. Use for recent diagnostics after commands,
-    power actions, or edits; it reads the file without modifying it.
+    Return the last requested lines from a text log file, at most 100000 characters; truncated tells
+    whether the oldest part was cut. Use for recent diagnostics after commands, power actions, or
+    edits; it reads the file without modifying it.
     """
     if not 1 <= lines <= 2000:
         raise WispError("lines must be between 1 and 2000")
     settings = _settings()
     sid = _server_id(settings, server_id)
-    payload = await WispClient(settings).request(
-        "GET", _server_path(sid, "/files/read"), json={"path": safe_path(path)}
-    )
-    if not isinstance(payload, dict) or not isinstance(payload.get("content"), str):
-        raise WispError("Wisp did not return text file content")
-    content = payload["content"]
+    clean_path = safe_path(path)
+    content = await _read_text(WispClient(settings), sid, clean_path)
     tail = "\n".join(content.splitlines()[-lines:])
-    return {"path": safe_path(path), "lines": lines, "content": tail}
+    return {
+        "path": clean_path,
+        "lines": lines,
+        "content": tail[-_MAX_TAIL_CHARS:],
+        "truncated": len(tail) > _MAX_TAIL_CHARS,
+    }
 
 
 @mcp.tool(annotations=_ADDITIVE)
@@ -492,45 +569,17 @@ async def safe_write_file(
 ) -> dict[str, Any]:
     """
     Overwrite an existing text file only when its current SHA-256 matches expected_sha256, then
-    verify the stored result. Prefer this over write_file for existing files; requires
-    WISP_ALLOW_FILE_WRITES.
+    verify the stored result. Prefer this over write_file for existing files. content replaces the
+    whole file, so never build it from a truncated read. Requires WISP_ALLOW_FILE_WRITES.
     """
     settings = _settings()
     _require(settings.allow_file_writes, "WISP_ALLOW_FILE_WRITES")
-    if len(content.encode("utf-8")) > settings.max_write_bytes:
-        raise WispError(f"safe_write_file exceeds the {settings.max_write_bytes} byte limit")
-    expected = expected_sha256.strip().lower()
-    if len(expected) != 64 or any(ch not in "0123456789abcdef" for ch in expected):
-        raise WispError("expected_sha256 must be a 64-character hexadecimal SHA-256")
+    expected = _expected_sha256(expected_sha256)
     sid = _server_id(settings, server_id)
     clean_path = safe_path(path)
     client = WispClient(settings)
-    before = _text_content(
-        await client.request("GET", _server_path(sid, "/files/read"), json={"path": clean_path})
-    )
-    before_sha = _sha256_text(before)
-    if not hmac.compare_digest(before_sha, expected):
-        raise WispError(
-            f"File changed since it was read: expected SHA-256 {expected}, current {before_sha}. "
-            "Re-read before writing."
-        )
-    await client.request(
-        "POST", _server_path(sid, "/files/write"), json={"path": clean_path, "content": content}
-    )
-    after = _text_content(
-        await client.request("GET", _server_path(sid, "/files/read"), json={"path": clean_path})
-    )
-    after_sha = _sha256_text(after)
-    intended_sha = _sha256_text(content)
-    if not hmac.compare_digest(after_sha, intended_sha):
-        raise WispError("Wisp write verification failed: stored content does not match the requested content")
-    return {
-        "ok": True,
-        "path": clean_path,
-        "previous_sha256": before_sha,
-        "sha256": after_sha,
-        "bytes": len(after.encode("utf-8")),
-    }
+    before = await _read_unchanged(client, sid, clean_path, expected)
+    return await _write_verified(client, sid, clean_path, before, content, settings.max_write_bytes)
 
 
 @mcp.tool(annotations=_IDEMPOTENT_WRITE)
@@ -555,54 +604,27 @@ async def replace_in_file(
         raise WispError("expected_count must be between 1 and 100")
     settings = _settings()
     _require(settings.allow_file_writes, "WISP_ALLOW_FILE_WRITES")
-    expected = expected_sha256.strip().lower()
-    if len(expected) != 64 or any(ch not in "0123456789abcdef" for ch in expected):
-        raise WispError("expected_sha256 must be a 64-character hexadecimal SHA-256")
+    expected = _expected_sha256(expected_sha256)
     sid = _server_id(settings, server_id)
     clean_path = safe_path(path)
     client = WispClient(settings)
-    before = _text_content(
-        await client.request("GET", _server_path(sid, "/files/read"), json={"path": clean_path})
-    )
-    before_sha = _sha256_text(before)
-    if not hmac.compare_digest(before_sha, expected):
-        raise WispError(
-            f"File changed since it was read: expected SHA-256 {expected}, current {before_sha}. "
-            "Re-read before editing."
-        )
+    before = await _read_unchanged(client, sid, clean_path, expected)
     actual_count = before.count(old)
     if actual_count != expected_count:
         raise WispError(
             f"Expected {expected_count} exact match(es), found {actual_count}; no change was made"
         )
-    updated = before.replace(old, new, expected_count)
-    if len(updated.encode("utf-8")) > settings.max_write_bytes:
-        raise WispError(f"replace_in_file exceeds the {settings.max_write_bytes} byte limit")
-    await client.request(
-        "POST", _server_path(sid, "/files/write"), json={"path": clean_path, "content": updated}
-    )
-    after = _text_content(
-        await client.request("GET", _server_path(sid, "/files/read"), json={"path": clean_path})
-    )
-    after_sha = _sha256_text(after)
-    intended_sha = _sha256_text(updated)
-    if not hmac.compare_digest(after_sha, intended_sha):
-        raise WispError("Wisp edit verification failed: stored content does not match the intended content")
-    return {
-        "ok": True,
-        "path": clean_path,
-        "replacements": expected_count,
-        "previous_sha256": before_sha,
-        "sha256": after_sha,
-        "bytes": len(after.encode("utf-8")),
-    }
+    updated = before.replace(old, new)
+    result = await _write_verified(client, sid, clean_path, before, updated, settings.max_write_bytes)
+    return {**result, "replacements": expected_count}
 
 
 @mcp.tool(annotations=_ADDITIVE)
 async def copy_file(path: PathArg, server_id: ServerIdArg = None) -> Any:
     """
-    Ask Wisp to copy a file in place. Use to create a safety copy before risky edits when supported
-    by the panel; this writes filesystem state and requires WISP_ALLOW_FILE_WRITES.
+    Copy a file next to the original, under a name chosen by the panel, such as "a.txt
+    copy-1643810941850". Use to create a safety copy before risky edits; requires
+    WISP_ALLOW_FILE_WRITES.
     """
     settings = _settings()
     _require(settings.allow_file_writes, "WISP_ALLOW_FILE_WRITES")
@@ -615,7 +637,9 @@ async def copy_file(path: PathArg, server_id: ServerIdArg = None) -> Any:
 @mcp.tool(annotations=_DESTRUCTIVE)
 async def rename_file(
     path: PathArg,
-    to: Annotated[str, Field(description="Destination path or new name in the selected server filesystem.")],
+    to: Annotated[
+        str, Field(description="New absolute path, starting with /. An existing file there may be replaced.")
+    ],
     server_id: ServerIdArg = None,
 ) -> Any:
     """
@@ -628,7 +652,7 @@ async def rename_file(
     return await WispClient(settings).request(
         "PUT",
         _server_path(sid, "/files/rename"),
-        json={"path": safe_path(path), "to": safe_path(to)},
+        json={"path": _not_root(path, "move"), "to": safe_path(to)},
     )
 
 
@@ -676,16 +700,14 @@ async def decompress_archive(path: PathArg, server_id: ServerIdArg = None) -> An
 @mcp.tool(annotations=_DESTRUCTIVE)
 async def delete_file(path: PathArg, server_id: ServerIdArg = None) -> Any:
     """
-    Permanently delete a server file. Use only for an explicit deletion request; this is destructive
-    and requires both WISP_ALLOW_FILE_WRITES and WISP_ALLOW_DESTRUCTIVE.
+    Permanently delete a server file or directory. Use only for an explicit deletion request; this is
+    destructive and requires both WISP_ALLOW_FILE_WRITES and WISP_ALLOW_DESTRUCTIVE.
     """
     settings = _settings()
     _require(settings.allow_file_writes, "WISP_ALLOW_FILE_WRITES")
     _require(settings.allow_destructive, "WISP_ALLOW_DESTRUCTIVE")
     sid = _server_id(settings, server_id)
-    clean_path = safe_path(path)
-    if not clean_path.strip("/ "):
-        raise WispError("Refusing to delete the root of the server filesystem")
+    clean_path = _not_root(path, "delete")
     return await WispClient(settings).request(
         "DELETE", _server_path(sid, "/files/delete"), json={"path": clean_path}
     )
@@ -797,11 +819,12 @@ async def delete_backup(backup_id: BackupIdArg, server_id: ServerIdArg = None) -
     return await WispClient(settings).request("DELETE", _server_path(sid, f"/backups/{bid}"))
 
 
-@mcp.tool(annotations=_ADDITIVE)
+@mcp.tool(annotations=_DESTRUCTIVE)
 async def lock_backup(backup_id: BackupIdArg, server_id: ServerIdArg = None) -> Any:
     """
-    Change the panel lock state for a backup ID. Use to protect a backup from accidental deletion
-    when supported; requires WISP_ALLOW_BACKUPS and mutates backup state.
+    Switch the deletion lock of a backup to its opposite state: an unlocked backup becomes
+    protected, a locked one loses its protection. Check the current state with list_backups first
+    and do not retry blindly. Requires WISP_ALLOW_BACKUPS.
     """
     settings = _settings()
     _require(settings.allow_backups, "WISP_ALLOW_BACKUPS")
@@ -835,14 +858,16 @@ async def list_databases(
 ) -> Any:
     """
     List one page of databases attached to a server. Use to discover database IDs and optionally
-    host metadata; this is read-only and page/per_page control pagination.
+    host metadata; page/per_page control pagination. Passwords are hidden: the user can read them in
+    the panel.
     """
     settings = _settings()
     sid = _server_id(settings, server_id)
     params: dict[str, Any] = _page_params(page, per_page)
     if include_host:
         params["include"] = "host"
-    return await WispClient(settings).request("GET", _server_path(sid, "/databases"), params=params)
+    payload = await WispClient(settings).request("GET", _server_path(sid, "/databases"), params=params)
+    return _hide_passwords(payload)
 
 
 @mcp.tool(annotations=_ADDITIVE)

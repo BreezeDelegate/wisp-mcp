@@ -48,8 +48,12 @@ def validate_details(payload: Any) -> None:
 
 def validate_resources(payload: Any) -> None:
     root = _mapping(payload, "resources response")
-    if not isinstance(root.get("status"), str):
+    if not isinstance(root.get("status"), str | int):
         raise WispError("Wisp compatibility check failed: resources.status is missing")
+    # The WISP documentation shows a numeric status and "proc"; live panels also answer with "process".
+    if "process" not in root:
+        _mapping(root.get("proc"), "resources.proc")
+        return
     process = _mapping(root.get("process"), "resources.process")
     for key in ("cpu_used", "memory_used", "disk_used"):
         if not isinstance(process.get(key), int | float):

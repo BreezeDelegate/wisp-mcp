@@ -48,7 +48,9 @@ runuser -u wisp-mcp -- env \
   HOME=/var/lib/wisp-mcp \
   tunnel-client doctor --profile wisp --profile-dir /var/lib/wisp-mcp/tunnel/profiles --explain
 
-systemctl enable --now wisp-mcp-openai-tunnel.service
+systemctl enable wisp-mcp-openai-tunnel.service
+# A restart also applies a new key when the tunnel was already running.
+systemctl restart wisp-mcp-openai-tunnel.service
 
 for _ in $(seq 1 30); do
   if [ -s /run/wisp-mcp-tunnel/health.url ]; then

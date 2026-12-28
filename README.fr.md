@@ -18,7 +18,7 @@ Le premier démarrage peut prendre une minute, parce qu'il faut télécharger Py
 
 L'adresse, c'est le début de ce qu'affiche ton navigateur quand le panel est ouvert, par exemple `https://panel.example.com`. Ne mets rien de ce qui vient après.
 
-Pour la clé, ouvre la liste de tes serveurs dans le panel et cherche Security Controls. Crée une clé et copie-la tout de suite, elle peut n'être affichée qu'une fois. Si tu ne trouves pas, demande à ton hébergeur comment créer une clé « WISP Client API ».
+Pour la clé, clique sur ton profil dans le panel et ouvre Security Controls. Crée une clé et copie-la tout de suite, elle peut n'être affichée qu'une fois. Si tu ne trouves pas, demande à ton hébergeur comment créer une clé « WISP Client API ».
 
 Cette clé vaut un mot de passe. Mets-la dans les réglages de l'extension, jamais dans la conversation.
 

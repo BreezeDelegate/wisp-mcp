@@ -15,6 +15,7 @@ except PackageNotFoundError:
 MAX_ERROR_TEXT = 500
 _REDACT_KEYS = ("token", "secret", "password", "authorization", "cookie", "session")
 _RETRYABLE = {429, 502, 503, 504}
+_MAYBE_APPLIED = "The change may still have been applied; check before trying again."
 
 
 def _mask(text: str, secrets: tuple[str, ...]) -> str:
@@ -97,17 +98,21 @@ class WispClient:
                         delay = 0.25
                     await asyncio.sleep(delay)
         except httpx.TimeoutException as exc:
-            message = "Wisp API request timed out"
-            if not is_read:
-                message += ". The change may still have been applied; check before trying again."
-            raise WispError(message) from exc
+            never_sent = isinstance(exc, httpx.ConnectTimeout)
+            warning = "" if is_read or never_sent else f". {_MAYBE_APPLIED}"
+            raise WispError(f"Wisp API request timed out{warning}") from exc
+        except httpx.ConnectError as exc:
+            raise WispError(
+                "Could not reach the Wisp API. Check WISP_PANEL_URL and the network connection."
+            ) from exc
         except httpx.RequestError as exc:
-            raise WispError("Could not reach the Wisp API") from exc
+            warning = "" if is_read else f" {_MAYBE_APPLIED}"
+            raise WispError(f"The connection to the Wisp API was interrupted.{warning}") from exc
 
         if response is None:
             raise WispError("Wisp API request did not produce a response")
-        if response.status_code == 204:
-            return {"ok": True, "status_code": 204}
+        if response.is_success and not response.content.strip():
+            return {"ok": True, "status_code": response.status_code}
         if 300 <= response.status_code < 400:
             if not allow_redirect:
                 raise WispError(
@@ -122,10 +127,15 @@ class WispClient:
         try:
             payload: Any = response.json()
         except ValueError:
+            if response.is_success and "html" in response.headers.get("Content-Type", "").lower():
+                raise WispError(
+                    "The panel address answered with a web page, not the Wisp API. Check WISP_PANEL_URL."
+                ) from None
             text = _mask(response.text, (self.settings.api_token, self.settings.mcp_auth_token))
             payload = {"text": text[:MAX_ERROR_TEXT]}
 
         if response.is_error:
             safe_payload = _safe_error(payload, self.settings.api_token, self.settings.mcp_auth_token)
-            raise WispError(f"Wisp API returned HTTP {response.status_code}: {safe_payload}")
+            warning = f" {_MAYBE_APPLIED}" if response.is_server_error and not is_read else ""
+            raise WispError(f"Wisp API returned HTTP {response.status_code}: {safe_payload}{warning}")
         return payload

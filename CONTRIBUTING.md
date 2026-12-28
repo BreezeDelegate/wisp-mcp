@@ -30,7 +30,7 @@ pytest
 python -m build
 ~~~
 
-The CI also validates packaging and integration metadata. A local check does not replace review of changes to authentication, remote deployment or privileges.
+The CI also builds the extension, the Docker image and the Linux installers, and runs them against a fake panel (`tests/smoke`). A local check does not replace review of changes to authentication, remote deployment or privileges.
 
 ## License and attribution
 

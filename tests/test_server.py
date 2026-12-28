@@ -9,8 +9,8 @@ from wisp_mcp.server import (
     _DESTRUCTIVE,
     _READ_ONLY,
     WispClient,
+    _file_result,
     _server_id,
-    _truncate_file_payload,
     create_backup,
     list_servers,
     power,
@@ -42,9 +42,8 @@ def test_missing_default_server_id(monkeypatch: pytest.MonkeyPatch) -> None:
         _server_id(settings, None)
 
 
-def test_truncate_file_payload() -> None:
-    payload = {"content": "abcdef"}
-    result = _truncate_file_payload(payload, 3)
+def test_file_result() -> None:
+    result = _file_result("abcdef", 3)
     assert result["content"] == "abc"
     assert result["truncated"] is True
     assert result["original_characters"] == 6
@@ -53,17 +52,11 @@ def test_truncate_file_payload() -> None:
 def test_small_file_payload_includes_hash_metadata() -> None:
     from hashlib import sha256
 
-    payload = {"content": "abc"}
-    result = _truncate_file_payload(payload, 3)
+    result = _file_result("abc", 3)
     assert result["content"] == "abc"
     assert result["truncated"] is False
     assert result["next_offset_chars"] is None
     assert result["sha256"] == sha256(b"abc").hexdigest()
-
-
-def test_non_text_file_payload_is_unchanged() -> None:
-    payload = {"content": 123}
-    assert _truncate_file_payload(payload, 3) == payload
 
 
 def test_mutating_capabilities_default_off(monkeypatch: pytest.MonkeyPatch) -> None:

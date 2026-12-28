@@ -16,6 +16,6 @@ The second line is there so you can read the script before running it as root. A
 
 It installs the latest release, creates a `wisp-mcp` system user, asks for your panel address and key, and checks that they work. The settings are in `/etc/wisp-mcp/config.env` and start read-only.
 
-To update, run it again. It asks for the address and key again, and turns every switch back off.
+To update, run it again. It asks for the address and key again, and turns every switch back off. If the update fails, the previous version and its settings stay in place.
 
 Next: [connect your AI client](clients.md).
