@@ -21,7 +21,7 @@ CONFIG = Path("/etc/wisp-mcp/config.env")
 PREVIOUS = Path("/opt/wisp-mcp/venv.previous")
 CURL = """#!/bin/bash
 case "$*" in
-  *repos/BreezeDelegate/wisp-mcp/releases/latest*) echo '{"tag_name": "vtest"}' ;;
+  *BreezeDelegate/wisp-mcp/releases/latest*) printf https://github.com/x/y/releases/tag/vtest ;;
   *BreezeDelegate/wisp-mcp/archive*) cp "$TEST_SOURCE" "${@: -1}" ;;
   *) exec /usr/bin/curl "$@" ;;
 esac

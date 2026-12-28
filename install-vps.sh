@@ -78,9 +78,17 @@ if [ -z "$panel" ] || [ -z "$api_token" ]; then
   exit 1
 fi
 
-release_json=$(curl -fsSL -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$repo/releases/latest")
-tag=$(python3 -c "import json,sys; print(json.load(sys.stdin)[\"tag_name\"])" <<<"$release_json")
-[ -n "$tag" ] || { echo "Could not resolve the latest release." >&2; exit 1; }
+# The release page redirects to the latest tag. GitHub's API would refuse after 60 requests an hour.
+latest_tag() {
+  local url
+  url=$(curl -fsSLI -o /dev/null -w "%{url_effective}" "https://github.com/$1/releases/latest")
+  case "$url" in
+    */releases/tag/*) printf "%s\n" "${url##*/}" ;;
+    *) echo "Could not resolve the latest release of $1." >&2; return 1 ;;
+  esac
+}
+
+tag=$(latest_tag "$repo")
 
 tmp=$(mktemp -d)
 venv=/opt/wisp-mcp/venv
@@ -163,8 +171,7 @@ if [ "$with_openai" -eq 1 ]; then
     aarch64|arm64) asset_arch=arm64 ;;
     *) echo "Unsupported architecture for tunnel-client: $arch" >&2; exit 1 ;;
   esac
-  tunnel_release=$(curl -fsSL -H "Accept: application/vnd.github+json" "https://api.github.com/repos/openai/tunnel-client/releases/latest")
-  tunnel_tag=$(python3 -c "import json,sys; print(json.load(sys.stdin)[\"tag_name\"])" <<<"$tunnel_release")
+  tunnel_tag=$(latest_tag openai/tunnel-client)
   asset="tunnel-client-${tunnel_tag}-linux-${asset_arch}.zip"
   base="https://github.com/openai/tunnel-client/releases/download/${tunnel_tag}"
   curl -fsSL "$base/$asset" -o "$tmp/tunnel.zip"

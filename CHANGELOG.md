@@ -21,7 +21,7 @@ Fixed:
 - `list_databases`: hide the passwords
 - `compatibility`: accept the answer format of the WISP documentation
 - `setup.ps1`: work without the `py` launcher and stop at the first failure
-- `install-vps.sh`: install `python3-venv` when missing, take the tunnel files from the installed release, and keep the previous version when an update fails
+- `install-vps.sh`: install `python3-venv` when missing, take the tunnel files from the installed release, keep the previous version when an update fails, and no longer depend on GitHub's API limits
 - `wisp-mcp-openai-setup`: keep the runtime key out of the process list, and apply a new key when the tunnel already runs
 - `compose.yml`: make the container reachable when `.env` comes from `.env.example`
 
