@@ -48,7 +48,11 @@ jobs:
           npm install --global @anthropic-ai/mcpb@2.1.2
           mcpb validate manifest.json
           VERSION="${GITHUB_REF_NAME#v}"
+          # Ship the library versions tested here, so a later release of one cannot break the extension.
+          python -m pip install uv
+          uv lock
           mcpb pack . "dist/wisp-mcp-${VERSION}.mcpb"
+          python tests/smoke/bundle.py "dist/wisp-mcp-${VERSION}.mcpb"
 
       - name: Render registry metadata
         run: |
@@ -73,11 +77,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/*             --title "Wisp MCP ${GITHUB_REF_NAME#v}"             --generate-notes
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --title "Wisp MCP ${GITHUB_REF_NAME#v}" \
+            --generate-notes
 
       - name: Install MCP Registry publisher
         run: |
-          curl -fsSL "https://github.com/modelcontextprotocol/registry/releases/download/v1.7.9/mcp-publisher_$(uname -s | tr '[:upper:]' '[:lower:]')_$(uname -m | sed 's/x86_64/amd64/;s/aarch64/arm64/').tar.gz" | tar xz mcp-publisher
+          curl -fsSL "https://github.com/modelcontextprotocol/registry/releases/download/v1.7.9/mcp-publisher_linux_amd64.tar.gz" -o publisher.tar.gz
+          echo "ab128162b0616090b47cf245afe0a23f3ef08936fdce19074f5ba0a4469281ac  publisher.tar.gz" | sha256sum --check
+          tar xzf publisher.tar.gz mcp-publisher
 
       - name: Publish to official MCP Registry
         run: |

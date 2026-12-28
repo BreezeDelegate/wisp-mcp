@@ -11,14 +11,23 @@ Fixed:
 - refuse console commands containing a line break, and refuse to delete the server root
 - keep the API key out of error messages even when a long message is cut in the middle of it
 - create the configuration file as private from the start, and check the panel address before saving it
-- say so when the configuration file can't be read
+- say so when the configuration file can't be read, or the address or key can't be valid
+- warn that a change may have been applied after any interrupted connection or server error, and when an edit was sent but couldn't be checked
+- report a web page answered by a wrong address as an error instead of a result
+- refuse to edit a file whose characters can't be read as UTF-8, and to move the server root
+- `find_in_file`: exact position after letters such as "ß", and an excerpt that shows the match in very long lines
+- `read_log_tail`: never return more than 100000 characters
+- `lock_backup`: tell the AI that it can also remove the protection
+- `list_databases`: hide the passwords
+- `compatibility`: accept the answer format of the WISP documentation
 - `setup.ps1`: work without the `py` launcher and stop at the first failure
-- `install-vps.sh`: install `python3-venv` when missing, and take the tunnel files from the installed release
-- `wisp-mcp-openai-setup`: keep the runtime key out of the process list
+- `install-vps.sh`: install `python3-venv` when missing, take the tunnel files from the installed release, and keep the previous version when an update fails
+- `wisp-mcp-openai-setup`: keep the runtime key out of the process list, and apply a new key when the tunnel already runs
 - `compose.yml`: make the container reachable when `.env` comes from `.env.example`
 
 Changed:
 
+- the Claude extension ships with the library versions it was tested with
 - describe every tool and parameter for the AI, and correct the annotations of the two toggle tools
 - shorter README and docs, in English and French
 - full text of the PolyForm Noncommercial 1.0.0 license, same terms

@@ -96,3 +96,14 @@ def test_unreadable_config_file_is_named(monkeypatch: pytest.MonkeyPatch) -> Non
     monkeypatch.setenv("WISP_CONFIG_FILE", "/nowhere/config.env")
     with pytest.raises(WispError, match=r"/nowhere/config\.env"):
         load_settings()
+
+
+@pytest.mark.parametrize("failure", [PermissionError(), UnicodeDecodeError("utf-8", b"", 0, 1, "bad")])
+def test_broken_config_file_is_explained(monkeypatch: pytest.MonkeyPatch, failure: Exception) -> None:
+    def broken(*args: object, **kwargs: object) -> bool:
+        raise failure
+
+    monkeypatch.setenv("WISP_CONFIG_FILE", "/etc/wisp-mcp/config.env")
+    monkeypatch.setattr("wisp_mcp.config.load_dotenv", broken)
+    with pytest.raises(WispError, match=r"config\.env"):
+        load_settings()

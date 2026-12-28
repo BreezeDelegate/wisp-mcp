@@ -26,6 +26,5 @@ CHANGELOG.md
 .gitattributes
 AGENTS.md
 glama.json
-uv.lock
 htmlcov/
 build/

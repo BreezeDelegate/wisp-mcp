@@ -13,6 +13,7 @@ from .config import (
     WispError,
     default_config_path,
     load_settings,
+    validate_api_token,
     validate_panel_url,
     validate_server_id,
 )
@@ -36,6 +37,7 @@ def init_config(path: Path | None = None) -> Path:
     if not panel or not token:
         raise WispError("Panel URL and API token are required")
     validate_panel_url(panel)
+    validate_api_token(token)
     if server_id:
         validate_server_id(server_id)
     values = {
@@ -106,6 +108,9 @@ def main() -> None:
     except WispError as exc:
         print(f"wisp-mcp: {exc}", file=sys.stderr)
         raise SystemExit(1) from exc
+    except (KeyboardInterrupt, EOFError):
+        print("\nwisp-mcp: cancelled", file=sys.stderr)
+        raise SystemExit(130) from None
 
 
 if __name__ == "__main__":

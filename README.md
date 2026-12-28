@@ -18,7 +18,7 @@ The first start can take a minute, because Python and a few libraries have to be
 
 The address is the start of what your browser shows when the panel is open, for example `https://panel.example.com`. Leave out everything after that.
 
-For the key, open the list of your servers in the panel and look for Security Controls. Create a key there and copy it straight away, it may only be shown once. If you can't find it, ask your host how to create a WISP Client API key.
+For the key, click your profile in the panel and open Security Controls. Create a key there and copy it straight away, it may only be shown once. If you can't find it, ask your host how to create a WISP Client API key.
 
 Treat the key like a password. Put it in the extension settings, never in the chat.
 

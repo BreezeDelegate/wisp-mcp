@@ -24,6 +24,8 @@ The script asks for the address, the key and an optional server ID. For a panel 
 
 The answers are saved in `.config/wisp-mcp/config.env` in your home folder. The file contains your key, so keep it private.
 
+To update, run `git pull` and then the script again. It asks the same questions and turns every switch back off.
+
 ## Connect your client
 
 The script ends by printing the full path of the program it installed. It isn't added to your PATH, so use that full path everywhere:

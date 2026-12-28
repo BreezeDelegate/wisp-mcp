@@ -29,16 +29,17 @@ if [ "$(id -u)" -ne 0 ]; then
   exit 1
 fi
 
-if [ ! -r /dev/tty ]; then
+if ! { : </dev/tty; } 2>/dev/null; then
   echo "An interactive terminal is required for credential entry." >&2
   exit 1
 fi
 
 need_packages=()
-for cmd in curl python3; do
+tools=(curl python3)
+[ "$with_openai" -eq 0 ] || tools+=(unzip)
+for cmd in "${tools[@]}"; do
   command -v "$cmd" >/dev/null 2>&1 || need_packages+=("$cmd")
 done
-command -v unzip >/dev/null 2>&1 || need_packages+=(unzip)
 
 if [ ${#need_packages[@]} -gt 0 ]; then
   if command -v apt-get >/dev/null 2>&1; then
@@ -67,30 +68,6 @@ if ! python3 -c 'import ensurepip' >/dev/null 2>&1; then
   fi
 fi
 
-release_json=$(curl -fsSL -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$repo/releases/latest")
-tag=$(python3 -c "import json,sys; print(json.load(sys.stdin)[\"tag_name\"])" <<<"$release_json")
-[ -n "$tag" ] || { echo "Could not resolve the latest release." >&2; exit 1; }
-
-tmp=$(mktemp -d)
-trap "rm -rf \"$tmp\"" EXIT
-curl -fsSL "https://github.com/$repo/archive/refs/tags/$tag.tar.gz" -o "$tmp/source.tar.gz"
-tar -xzf "$tmp/source.tar.gz" -C "$tmp"
-source_dir=$(find "$tmp" -mindepth 1 -maxdepth 1 -type d -name "wisp-mcp-*" | head -n 1)
-[ -n "$source_dir" ] || { echo "Release archive is invalid." >&2; exit 1; }
-
-if ! id wisp-mcp >/dev/null 2>&1; then
-  useradd --system --home-dir /var/lib/wisp-mcp --create-home --shell /usr/sbin/nologin wisp-mcp
-fi
-
-install -d -m 0755 /opt/wisp-mcp
-rm -rf /opt/wisp-mcp/venv
-python3 -m venv /opt/wisp-mcp/venv
-/opt/wisp-mcp/venv/bin/python -m pip install -q --upgrade pip
-/opt/wisp-mcp/venv/bin/python -m pip install -q "$source_dir"
-chown -R root:wisp-mcp /opt/wisp-mcp/venv
-chmod -R g+rX /opt/wisp-mcp/venv
-
-install -d -m 0750 -o root -g wisp-mcp /etc/wisp-mcp
 read -r -p "WISP panel URL (for example https://panel.example.com): " panel </dev/tty
 read -r -p "Default server ID (optional): " server_id </dev/tty
 read -r -s -p "Wisp Client API token: " api_token </dev/tty
@@ -101,6 +78,46 @@ if [ -z "$panel" ] || [ -z "$api_token" ]; then
   exit 1
 fi
 
+release_json=$(curl -fsSL -H "Accept: application/vnd.github+json" "https://api.github.com/repos/$repo/releases/latest")
+tag=$(python3 -c "import json,sys; print(json.load(sys.stdin)[\"tag_name\"])" <<<"$release_json")
+[ -n "$tag" ] || { echo "Could not resolve the latest release." >&2; exit 1; }
+
+tmp=$(mktemp -d)
+venv=/opt/wisp-mcp/venv
+new_config=/etc/wisp-mcp/config.env.new
+finished=0
+cleanup() {
+  rm -rf "$tmp" "$new_config"
+  # An update that fails must leave the previous version working.
+  if [ "$finished" -eq 0 ] && [ -d "$venv.previous" ]; then
+    rm -rf "$venv"
+    mv "$venv.previous" "$venv"
+    echo "The update failed. The previous version and its settings are still in place." >&2
+  fi
+}
+trap cleanup EXIT
+curl -fsSL "https://github.com/$repo/archive/refs/tags/$tag.tar.gz" -o "$tmp/source.tar.gz"
+tar -xzf "$tmp/source.tar.gz" -C "$tmp"
+source_dir=$(find "$tmp" -mindepth 1 -maxdepth 1 -type d -name "wisp-mcp-*" | head -n 1)
+[ -n "$source_dir" ] || { echo "Release archive is invalid." >&2; exit 1; }
+
+if ! id wisp-mcp >/dev/null 2>&1; then
+  useradd --system --home-dir /var/lib/wisp-mcp --create-home --shell /usr/sbin/nologin wisp-mcp
+fi
+
+install -d -m 0755 /opt/wisp-mcp
+if [ -d "$venv" ]; then
+  rm -rf "$venv.previous"
+  mv "$venv" "$venv.previous"
+fi
+python3 -m venv "$venv"
+"$venv/bin/python" -m pip install -q --upgrade pip
+"$venv/bin/python" -m pip install -q "$source_dir"
+chown -R root:wisp-mcp "$venv"
+chmod -R g+rX "$venv"
+
+install -d -m 0750 -o root -g wisp-mcp /etc/wisp-mcp
+
 quote_env() {
   python3 -c "import json,sys; print(json.dumps(sys.stdin.read().rstrip(chr(10))))"
 }
@@ -108,7 +125,7 @@ quote_env() {
 panel_q=$(printf "%s" "$panel" | quote_env)
 token_q=$(printf "%s" "$api_token" | quote_env)
 server_q=$(printf "%s" "$server_id" | quote_env)
-cat > /etc/wisp-mcp/config.env <<CFG
+cat > "$new_config" <<CFG
 WISP_PANEL_URL=$panel_q
 WISP_API_TOKEN=$token_q
 WISP_SERVER_ID=$server_q
@@ -120,8 +137,8 @@ WISP_ALLOW_DATABASES=false
 WISP_ALLOW_SERVER_SETTINGS=false
 WISP_ALLOW_DESTRUCTIVE=false
 CFG
-chown root:wisp-mcp /etc/wisp-mcp/config.env
-chmod 0640 /etc/wisp-mcp/config.env
+chown root:wisp-mcp "$new_config"
+chmod 0640 "$new_config"
 
 cat > /usr/local/bin/wisp-mcp-stdio <<"WRAP"
 #!/usr/bin/env bash
@@ -131,7 +148,13 @@ exec /opt/wisp-mcp/venv/bin/wisp-mcp stdio
 WRAP
 chmod 0755 /usr/local/bin/wisp-mcp-stdio
 
-runuser -u wisp-mcp -- env HOME=/var/lib/wisp-mcp WISP_CONFIG_FILE=/etc/wisp-mcp/config.env /opt/wisp-mcp/venv/bin/wisp-mcp doctor
+runuser -u wisp-mcp -- env HOME=/var/lib/wisp-mcp WISP_CONFIG_FILE="$new_config" "$venv/bin/wisp-mcp" doctor
+mv "$new_config" /etc/wisp-mcp/config.env
+finished=1
+rm -rf "$venv.previous"
+if command -v systemctl >/dev/null 2>&1; then
+  systemctl try-restart wisp-mcp-openai-tunnel.service >/dev/null 2>&1 || true
+fi
 
 if [ "$with_openai" -eq 1 ]; then
   arch=$(uname -m)

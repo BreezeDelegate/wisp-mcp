@@ -9,7 +9,8 @@ from urllib.parse import urlparse
 from dotenv import load_dotenv
 from mcp.server.mcpserver.exceptions import ToolError
 
-_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,64}$")
+_ID_RE = re.compile(r"[A-Za-z0-9_-]{1,64}")
+_PANEL_URL_RE = re.compile(r"https://[^\s/?#@\\]+/?", re.IGNORECASE)
 
 
 class WispError(ToolError):
@@ -22,12 +23,13 @@ def default_config_path() -> Path:
 
 def _load_env_files() -> None:
     explicit = os.getenv("WISP_CONFIG_FILE", "").strip()
-    if explicit:
-        load_dotenv(Path(explicit).expanduser(), override=False)
-    else:
-        path = default_config_path()
-        if path.is_file():
-            load_dotenv(path, override=False)
+    path = Path(explicit).expanduser() if explicit else default_config_path()
+    try:
+        load_dotenv(path, override=False)
+    except UnicodeDecodeError as exc:
+        raise WispError(f"{path} must be saved as UTF-8 text") from exc
+    except OSError as exc:
+        raise WispError(f"{path} cannot be read by this user") from exc
     load_dotenv(override=False)
 
 
@@ -92,20 +94,23 @@ class Settings:
 
 
 def validate_panel_url(panel_url: str) -> str:
-    parsed = urlparse(panel_url)
-    if (
-        parsed.scheme != "https"
-        or not parsed.netloc
-        or parsed.username
-        or parsed.password
-        or parsed.query
-        or parsed.fragment
-        or parsed.path not in {"", "/"}
-    ):
+    try:
+        parsed = urlparse(panel_url)
+        valid = bool(_PANEL_URL_RE.fullmatch(panel_url) and parsed.hostname) and parsed.port != 0
+    except ValueError:  # malformed port or IPv6 address
+        valid = False
+    if not valid:
         raise WispError(
-            "WISP_PANEL_URL must be an HTTPS origin without credentials, path, query, or fragment"
+            "WISP_PANEL_URL must be an HTTPS origin without credentials, path, query, or fragment, "
+            "for example https://panel.example.com"
         )
     return panel_url
+
+
+def validate_api_token(token: str) -> str:
+    if not all("!" <= character <= "~" for character in token):
+        raise WispError("WISP_API_TOKEN contains a space or an unexpected character; copy the key again")
+    return token
 
 
 def load_settings() -> Settings:
@@ -138,7 +143,7 @@ def load_settings() -> Settings:
 
     return Settings(
         panel_url=panel_url,
-        api_token=os.getenv("WISP_API_TOKEN", "").strip(),
+        api_token=validate_api_token(os.getenv("WISP_API_TOKEN", "").strip()),
         default_server_id=os.getenv("WISP_SERVER_ID", "").strip(),
         timeout=_float("WISP_TIMEOUT", 30, 1, 120),
         max_write_bytes=_int("WISP_MAX_WRITE_BYTES", 2_000_000, 1_024, 10_000_000),

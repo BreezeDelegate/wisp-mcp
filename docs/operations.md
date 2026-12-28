@@ -9,7 +9,7 @@ Reading needs no switch. Everything else is off until you set one of these to `t
 | `WISP_ALLOW_COMMANDS` | Console commands |
 | `WISP_ALLOW_FILE_WRITES` | Creating, writing, copying, renaming, compressing and extracting files |
 | `WISP_ALLOW_POWER` | Start, stop, restart |
-| `WISP_ALLOW_BACKUPS` | Creating and locking backups |
+| `WISP_ALLOW_BACKUPS` | Creating backups, locking and unlocking them |
 | `WISP_ALLOW_DATABASES` | Creating databases |
 | `WISP_ALLOW_SERVER_SETTINGS` | Switching monitoring and support access |
 | `WISP_ALLOW_DESTRUCTIVE` | See below |
@@ -34,6 +34,8 @@ In the Claude app these are the switches in the extension settings.
 ## Editing files
 
 `replace_in_file` and `safe_write_file` check that the file hasn't changed since the AI read it, and read it again afterwards. `write_file` overwrites without checking. The AI is told to prefer the first two.
+
+They refuse a file with characters that can't be read as UTF-8, because saving it would lose them.
 
 This isn't a lock. Someone saving the same file at the same second can still be overwritten.
 
