@@ -48,10 +48,14 @@ Il marche aussi avec [d'autres applications d'IA](docs/clients.md), ou depuis [u
 
 La liste complète des outils est sur [Glama](https://glama.ai/mcp/servers/BreezeDelegate/wisp-mcp).
 
+## Tu es hébergeur ?
+
+Tu peux donner à tes clients une version avec l'adresse de ton panel déjà remplie. Regarde [la page pour les hébergeurs](docs/hosts.fr.md).
+
 ## Un souci ?
 
 [Écris-le ici](https://github.com/BreezeDelegate/wisp-mcp/issues), avec le message affiché. Cache d'abord ta clé et tes mots de passe.
 
 ---
 
-[Read in English](README.md). Gratuit pour un usage non commercial, sous licence [PolyForm Noncommercial](LICENSE). Outil non officiel, sans lien avec WISP.
+[Read in English](README.md). Gratuit, usage commercial compris, sous licence [Apache 2.0](LICENSE). Outil non officiel, sans lien avec WISP.

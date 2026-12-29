@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.0 - 2026-12-29
+
+- new license: Apache 2.0 instead of PolyForm Noncommercial, so commercial use is allowed
+- `scripts/host_bundle.py`: hosting companies can make a copy of the Claude extension with their panel address and name filled in
+- a page for hosting companies, in English and French
+
+The tools themselves are the same as in 1.5.0.
+
 ## 1.5.0 - 2026-12-28
 
 Fixed:
