@@ -34,6 +34,6 @@ The CI also builds the extension, the Docker image and the Linux installers, and
 
 ## License and attribution
 
-The public code is distributed under **PolyForm Noncommercial 1.0.0**, not an OSI-approved open-source license. Contributions are accepted for distribution under the repository's existing terms unless separately agreed in writing. Do not add dependencies or contributions whose licensing conflicts with those terms.
+The code is distributed under the **Apache License 2.0**, and contributions are accepted under the same terms. Do not add dependencies or contributions whose licensing conflicts with it.
 
 Keep authorship and third-party notices accurate. Do not submit credentials, panel exports, generated environments or unrelated formatting changes.
